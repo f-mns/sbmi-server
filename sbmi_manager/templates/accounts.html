@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Accounts · SBMI{% endblock %}
+{% block content %}
+<h1>Accounts</h1>
+<p class="sub">One account = one save game. All devices of an account play the same save. Click an account to see its save, versions, gifts and daily bonus.</p>
+
+<div class="card">
+  {% if accounts %}
+  <table>
+    <tr><th>Account</th><th>Devices</th><th>Level · Coins / Jelly</th><th class="hide-sm">Daily bonus</th><th class="hide-sm">Last upload</th><th>Last seen</th></tr>
+    {% for a in accounts %}
+    <tr class="click" onclick="location.href='{{ url_for('account_page', account_id=a.account_id) }}'">
+      <td><a class="link" href="{{ url_for('account_page', account_id=a.account_id) }}"><b>{{ account_label(a) }}</b></a>
+        {% if a.gamecenter_id %}<br><span class="badge info" title="{{ a.gamecenter_id }}">Game Center</span>{% endif %}
+        {% if not a.devices %}<br><span class="badge warn">no device</span>{% endif %}
+        {% if a.sync_warn %}<span class="badge warn" title="A device of this account is older than the server save">sync</span>{% endif %}</td>
+      <td>{% for d in a.devices %}<span class="tag">{{ d.display_name or d.tag }}</span> {% else %}—{% endfor %}</td>
+      <td>{% if a.currency %}{% if a.currency.get('4') %}<span class="lvl" title="Level {{ a.currency.get('4') }}">{{ a.currency.get('4') }}</span>{% endif %}<span class="coins">{{ '{:,}'.format(a.currency.get('3', 0)) }}</span><br><span class="jelly">{{ '{:,}'.format(a.currency.get('2', 0)) }}</span>{% else %}<span class="muted">no save</span>{% endif %}</td>
+      <td class="hide-sm">{% if a.bonus %}Day {{ a.bonus.streak }}{% if a.bonus.today %} <span class="badge ok">today</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+      <td class="hide-sm">{{ a.save_updated_at|ago if a.has_save else '—' }}</td>
+      <td>{{ a.last_seen|ago if a.last_seen else '—' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">No accounts yet. The first device that connects creates one.</div>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Overview · SBMI{% endblock %}
+{% block content %}
+<h1>Overview</h1>
+<p class="sub">Everything at a glance. Click a tile to manage it.</p>
+
+<div class="tiles">
+  <a class="tile {{ '' if server.running else 'off' }}" href="{{ url_for('server_page') }}">
+    <div class="t-ico">📡</div>
+    <div class="t-val">{{ 'Running' if server.running else 'Stopped' }}</div>
+    <div class="t-sub">Game server · {{ lan_ip }}:{{ server.port }}</div>
+  </a>
+  <a class="tile {{ '' if current else 'off' }}" href="{{ url_for('events_page') }}">
+    <div class="t-ico">{{ current.icon if current else '💤' }}</div>
+    <div class="t-val" title="{{ current.label if current }}">{{ current.label if current else 'No event' }}</div>
+    <div class="t-sub">{% if current %}Event · {{ current.days_left|int }} days left{% else %}Event · start one{% endif %}</div>
+  </a>
+  <a class="tile {{ '' if bonus.enabled else 'off' }}" href="{{ url_for('rewards_page') }}">
+    <div class="t-ico">📅</div>
+    <div class="t-val">{{ 'On' if bonus.enabled else 'Off' }}</div>
+    <div class="t-sub">Daily bonus · {{ bonus_today }} collected today</div>
+  </a>
+  <a class="tile {{ '' if gifts_waiting else 'off' }}" href="{{ url_for('rewards_page') }}">
+    <div class="t-ico">🎁</div>
+    <div class="t-val">{{ gifts_waiting }}</div>
+    <div class="t-sub">Gifts waiting for the next launch</div>
+  </a>
+  <a class="tile {{ '' if welcome else 'off' }}" href="{{ url_for('welcome_page') }}">
+    <div class="t-ico">👋</div>
+    <div class="t-val" title="{{ welcome.name if welcome }}">{{ welcome.name if welcome else 'Off' }}</div>
+    <div class="t-sub">Welcome image for new devices</div>
+  </a>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2><span class="emoji">👥</span> Players</h2>
+    {% if accounts %}
+    <table>
+      <tr><th>Account</th><th>Level · Coins / Jelly</th><th class="hide-sm">Daily bonus</th><th>Last seen</th></tr>
+      {% for a in accounts %}
+      <tr class="click" onclick="location.href='{{ url_for('account_page', account_id=a.account_id) }}'">
+        <td><a class="link" href="{{ url_for('account_page', account_id=a.account_id) }}">{{ account_label(a) }}</a>
+          <br><span class="muted">{{ a.devices|length }} device{{ '' if a.devices|length == 1 else 's' }}</span>
+          {% if a.sync_warn %}<span class="badge warn" title="A device of this account is older than the server save">sync</span>{% endif %}</td>
+        <td>{% if a.currency %}{% if a.currency.get('4') %}<span class="lvl" title="Level {{ a.currency.get('4') }}">{{ a.currency.get('4') }}</span>{% endif %}<span class="coins">{{ '{:,}'.format(a.currency.get('3', 0)) }}</span><br><span class="jelly">{{ '{:,}'.format(a.currency.get('2', 0)) }}</span>{% else %}<span class="muted">no save</span>{% endif %}</td>
+        <td class="hide-sm">{% if a.bonus %}Day {{ a.bonus.streak }}{% if a.bonus.today %} <span class="badge ok">today</span>{% endif %}{% else %}<span class="muted">—</span>{% endif %}</td>
+        <td>{{ a.last_seen|ago if a.last_seen else '—' }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}<div class="empty">No player yet. Set up a device under <a class="link" href="{{ url_for('server_page') }}">Server</a>.</div>{% endif %}
+  </div>
+
+  <div class="card">
+    <h2><span class="emoji">🕘</span> Recent activity</h2>
+    {% if activity %}
+    <ul class="feed">
+      {% for e in activity %}<li><span class="when">{{ e.when }}</span><span>{{ e.icon }} {{ e.text }}</span></li>{% endfor %}
+    </ul>
+    <a class="btn small blue" href="{{ url_for('server_page') }}" style="margin-top:10px">Full server log →</a>
+    {% else %}<div class="empty">Nothing happened yet.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

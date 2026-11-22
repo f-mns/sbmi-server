@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- own drawing: gold coin with a star -->
+  <circle cx="16" cy="16.8" r="14" fill="#a8660b"/>
+  <circle cx="16" cy="15.2" r="14" fill="#ffd23a" stroke="#7a4a05" stroke-width="2"/>
+  <circle cx="16" cy="15.2" r="9.6" fill="#f6b51e" stroke="#c98a0c" stroke-width="1.5"/>
+  <path d="M16 9.4l1.8 3.7 4 .5-2.9 2.8.7 4-3.6-1.9-3.6 1.9.7-4-2.9-2.8 4-.5z" fill="#fff3b0" stroke="#b5780a" stroke-width=".9" stroke-linejoin="round"/>
+  <path d="M7 10.5a10.5 10.5 0 0 1 6-5" stroke="#fffbe0" stroke-width="2" stroke-linecap="round" fill="none" opacity=".85"/>
+</svg>

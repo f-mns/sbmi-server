@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}{{ account_label(acc) }} · SBMI{% endblock %}
+{% block content %}
+{% set who = {'client':'Device','manager':'Web interface','migration':'Migration','merge':'Merge'} %}
+<p class="muted" style="margin:0 0 4px"><a class="link" href="{{ url_for('accounts_page') }}">← Accounts</a></p>
+<h1>{{ account_label(acc) }}</h1>
+<p class="sub">Account <span class="mono">{{ acc.account_id }}</span>
+  {% if acc.gamecenter_id %}· Game Center <span class="mono">{{ acc.gamecenter_id }}</span>{% else %}· no Game Center{% endif %}</p>
+
+<div class="tiles">
+  <div class="tile"><div class="t-ico"><i class="gi level"></i></div>
+    <div class="t-val level">{{ currency.get('4', '—') if currency else '—' }}</div><div class="t-sub">Level</div></div>
+  <div class="tile"><div class="t-ico"><i class="gi coin"></i></div>
+    <div class="t-val coins">{{ '{:,}'.format(currency.get('3', 0)) if currency else '—' }}</div><div class="t-sub">Coins</div></div>
+  <div class="tile"><div class="t-ico"><i class="gi jelly"></i></div>
+    <div class="t-val jelly">{{ '{:,}'.format(currency.get('2', 0)) if currency else '—' }}</div><div class="t-sub">Jelly</div></div>
+  <div class="tile"><div class="t-ico">🎮</div>
+    <div class="t-val" style="font-size:15px">{{ playtime|dt if playtime else '—' }}</div><div class="t-sub">Last played</div></div>
+  <div class="tile {{ '' if bonus else 'off' }}"><div class="t-ico">📅</div>
+    <div class="t-val">{{ ('Day %d' % bonus.streak) if bonus else '—' }}</div>
+    <div class="t-sub">Daily bonus{% if bonus %} · last {{ bonus.last_day }}{% endif %}</div></div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2><span class="emoji">🎁</span> Give coins or jelly</h2>
+    <p class="hint" style="margin-top:0">Arrives on the next app launch and is added to the balance. No “server or device?” dialog, no lost progress.</p>
+    <div class="row">
+      <div><label>Type</label><select id="g_did">{% for rid, rname in gift_resources.items() %}<option value="{{ rid }}">{{ rname }}</option>{% endfor %}</select></div>
+      <div><label>Amount</label><input type="number" id="g_amt" min="1" value="100"></div>
+      <div class="fix"><button class="btn" onclick="sendGift()">Send</button></div>
+    </div>
+    <div class="actions" style="margin-top:10px">
+      {% for p in packages %}<button class="btn small blue" onclick="pkg({{ p.did }},{{ p.value }})">{{ '🪼' if p.did == 2 else '🪙' }} {{ '{:,}'.format(p.value) }}</button>{% endfor %}
+    </div>
+    {% if gifts %}
+    <h3>Recent gifts</h3>
+    <table>
+      {% for g in gifts %}
+      <tr><td><b>{{ '{:,}'.format(g.amount) }}</b> {{ g.resource }}</td><td class="muted">{{ g.created_at|ago }}</td>
+        <td>{% if g.delivered_at %}<span class="badge ok">delivered</span>{% else %}<span class="badge warn">waiting</span>
+          <button class="btn small red" onclick="api('/api/rewards/gift/{{ g.id }}/cancel',{},null,false,'Gift cancelled')">Cancel</button>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2><span class="emoji">📱</span> Devices</h2>
+    {% if acc.devices %}
+    <table>
+      {% for d in acc.devices %}
+      <tr>
+        <td><b>{{ d.label }}</b><br><span class="muted">{{ d.tag }}{% if d.gamecenter_id %} · Game Center{% endif %}</span></td>
+        <td><span class="badge {{ d.sync[0] }}">{{ d.sync[1] }}</span></td>
+        <td>{{ d.last_seen|ago }}</td>
+        <td>{% if acc.devices|length > 1 %}<button class="btn small" onclick="confirmApi('Give {{ d.label|e }} its own account?','/api/device/{{ d.device_id }}/unlink',{},'Device has its own account now ✓')">Own account</button>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}<p class="hint">No device is linked to this account.</p>{% endif %}
+    <p class="hint">Add another device: <a class="link" href="{{ url_for('devices_page') }}">Devices</a> → “Move to another account”.</p>
+
+    <h3>Account name</h3>
+    <div class="inline-edit">
+      <input id="aname" value="{{ acc.name or '' }}" placeholder="{{ account_label(acc) }}" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()">
+      <button class="btn small blue" onclick="api('/api/account/{{ acc.account_id }}/name',{name:document.getElementById('aname').value},null,false,'Name saved ✓')">Save</button>
+    </div>
+
+    {% if bonus %}
+    <h3>Daily bonus</h3>
+    <p class="hint" style="margin-top:0">Day {{ bonus.streak }} of 7, last collected {{ bonus.last_day }}, {{ bonus.total }}× in total.</p>
+    <button class="btn small blue" onclick="confirmApi('Reset the daily bonus? The next launch shows day 1 again (also today).','/api/rewards/daily/reset/{{ acc.account_id }}',{},'Daily bonus reset ✓')">Reset daily bonus</button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mt">
+  <h2><span class="emoji">🕘</span> Save versions</h2>
+  {% if save %}
+  <p class="hint" style="margin-top:0">Current save from {{ save.updated_at|dt }} ·
+    {% if save.updated_by == 'client' %}{% set up = acc.devices|selectattr('device_id','equalto',save.updated_device)|first %}uploaded by <b>{{ up.label if up else (save.updated_device|short(12)) }}</b>
+    {% else %}{{ who.get(save.updated_by, save.updated_by) }}{% endif %}
+    · <a class="link" href="{{ url_for('api_account_export', account_id=acc.account_id) }}">⬇ Download as JSON</a></p>
+  {% endif %}
+  {% if versions %}
+  <table>
+    <tr><th>#</th><th>When</th><th>What</th><th>Level · Coins / Jelly</th><th class="hide-sm">Last played</th><th></th></tr>
+    {% for v in versions %}
+    <tr class="{{ 'more' if loop.index > 8 }}" {% if loop.index > 8 %}hidden{% endif %}>
+      <td>{{ v.version }}</td>
+      <td>{{ v.created_at|dt }}</td>
+      <td>{{ v.note|note_en }} <span class="muted">({{ who.get(v.created_by, v.created_by) }})</span></td>
+      <td>{% if v.currency %}{% if v.currency.get('4') %}<span class="lvl" title="Level {{ v.currency.get('4') }}">{{ v.currency.get('4') }}</span>{% endif %}<span class="coins">{{ '{:,}'.format(v.currency.get('3', 0)) }}</span><br><span class="jelly">{{ '{:,}'.format(v.currency.get('2', 0)) }}</span>{% else %}—{% endif %}</td>
+      <td class="hide-sm">{{ v.playtime_last|dt }}</td>
+      <td>{% if loop.first %}<span class="badge ok">current</span>{% else %}<button class="btn small" onclick="confirmApi('Restore version {{ v.version }} as the current server save? Devices will ask which save to continue with.','/api/account/{{ acc.account_id }}/restore/{{ v.version }}',{},'Version {{ v.version }} restored ✓')">Restore</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if versions|length > 8 %}<button class="btn small blue" style="margin-top:10px" onclick="document.querySelectorAll('tr.more').forEach(r=>r.hidden=false);this.remove()">Show all {{ versions|length }} versions</button>{% endif %}
+  <p class="hint">Only the most recent automatic uploads are kept; versions created in the web interface stay.</p>
+  {% else %}<div class="empty">No save yet. The first upload from a device creates it.</div>{% endif %}
+</div>
+
+<div class="card mt">
+  <h2><span class="emoji">🛠️</span> Advanced</h2>
+  {% if save %}
+  <details>
+    <summary>Set exact coins and jelly (creates a new server save)</summary>
+    <p class="hint">Overwrites the balance. Every device of this account then asks “server or device?” on its next launch (or within ~5 minutes in the game). For simply adding currency use <b>Give coins or jelly</b> above.</p>
+    <div class="row">
+      <div><label>Coins</label><input id="c3" type="number" value="{{ currency.get('3', 0) if currency else 0 }}"></div>
+      <div><label>Jelly</label><input id="c2" type="number" value="{{ currency.get('2', 0) if currency else 0 }}"></div>
+      <div class="fix"><button class="btn" onclick="confirmApi('Overwrite coins and jelly? Devices will ask which save to continue with.','/api/account/{{ acc.account_id }}/currency',{'3':+document.getElementById('c3').value,'2':+document.getElementById('c2').value},'Balance changed ✓')">Save</button></div>
+    </div>
+  </details>
+  <details>
+    <summary>Edit save as JSON</summary>
+    <textarea class="json" id="sj">{{ save_json }}</textarea>
+    <button class="btn" style="margin-top:10px" onclick="confirmApi('Store this JSON as a new server save?','/api/account/{{ acc.account_id }}/save',{save:document.getElementById('sj').value,note:'JSON edited'},'Save stored ✓')">Save JSON</button>
+  </details>
+  {% endif %}
+  <details>
+    <summary>Delete account</summary>
+    {% if acc.devices %}
+    <p class="hint">Only possible when no device is linked. Move or remove its devices first.</p>
+    {% else %}
+    <p class="hint">Permanently deletes this account with its save and all versions.</p>
+    <button class="btn small red" onclick="ask('Permanently delete this account with its save and versions?','Delete').then(ok=>{if(ok) api('/api/account/{{ acc.account_id }}/delete',{},()=>{location.href='{{ url_for('accounts_page') }}'},true)})">Delete account</button>
+    {% endif %}
+  </details>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function pkg(did, value) {
+  document.getElementById('g_did').value = did;
+  document.getElementById('g_amt').value = value;
+}
+function sendGift() {
+  const did = document.getElementById('g_did'), amt = +document.getElementById('g_amt').value;
+  const name = did.options[did.selectedIndex].text;
+  ask(`Send ${amt.toLocaleString()} ${name}? It arrives on the next app launch.`, 'Send').then(ok => ok &&
+    api('/api/rewards/gift', {account_id: {{ acc.account_id|tojson }}, did: +did.value, amount: amt, note: ''},
+        null, false, `${amt.toLocaleString()} ${name} sent ✓`));
+}
+</script>
+{% endblock %}

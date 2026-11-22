@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Welcome · SBMI{% endblock %}
+{% block content %}
+<h1>Welcome image</h1>
+<p class="sub">A full-screen image shown <b>only to new devices</b> on their very first launch – as a greeting and confirmation that the game now runs through this local server. Close it with the X at the top.</p>
+
+<div class="explain">
+  How it works: when a device connects for the first time (no entry in the database yet), the active image is shown once. Known devices don't see it again – unless you click 👋 under
+  <a class="link" href="{{ url_for('devices_page') }}">Devices</a>.
+  {% if pending %}<br>Pending for: {% for d in pending %}<span class="tag">{{ d.display_name or d.tag }}</span> {% endfor %}{% endif %}
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2><span class="emoji">👋</span> Active image</h2>
+    {% if active %}
+      <p><b>{{ active.name }}</b></p>
+      <img class="thumb big" src="{{ url_for('welcome_preview', image_id=active.id) }}" alt="">
+      <div style="margin-top:10px">
+        <button class="btn small red" onclick="api('/api/welcome/deactivate',{},null,false,'Welcome image turned off')">Turn off</button>
+      </div>
+    {% else %}
+      <div class="empty">No message active – new devices start without a greeting.</div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2><span class="emoji">⬆️</span> Upload new image</h2>
+    <form method="post" action="{{ url_for('api_welcome_upload') }}" enctype="multipart/form-data">
+      <label>Image (PNG or JPG, portrait works best, e.g. 750 × 1334)</label>
+      <input type="file" name="image" accept="image/png,image/jpeg" required>
+      <label>Name</label>
+      <input name="name" placeholder="e.g. Welcome to the private server">
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" value="1" checked style="width:auto"> activate immediately</label>
+      <button class="btn" type="submit" style="margin-top:10px">Upload</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-top:18px">
+  <h2><span class="emoji">🖼️</span> All images</h2>
+  {% if images %}
+  <table>
+    <tr><th>Preview</th><th>Name</th><th>Uploaded</th><th>Status</th><th></th></tr>
+    {% for img in images %}
+    <tr>
+      <td><img class="thumb" src="{{ url_for('welcome_preview', image_id=img.id) }}" alt=""></td>
+      <td><b>{{ img.name }}</b><br><span class="muted">{{ img.filename }}</span></td>
+      <td>{{ img.created_at|dt }}</td>
+      <td>{% if img.active %}<span class="badge ok">active</span>{% else %}<span class="badge none">inactive</span>{% endif %}</td>
+      <td><div class="actions">
+        {% if not img.active %}<button class="btn small" onclick="api('/api/welcome/activate/{{ img.id }}',{},null,false,'Image activated ✓')">Activate</button>{% endif %}
+        <button class="btn small red" onclick="confirmApi('Delete image “{{ img.name }}”?','/api/welcome/delete/{{ img.id }}',{},'Image deleted')">Delete</button>
+      </div></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}<div class="empty">No images uploaded yet.</div>{% endif %}
+</div>
+{% endblock %}

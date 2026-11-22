@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Rewards · SBMI{% endblock %}
+{% block content %}
+<style>
+  .days{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+  .day{padding:10px;border-radius:12px;background:#0003;border:2px solid rgba(0,0,0,.25);display:flex;flex-direction:column;gap:6px}
+  .day b{font-size:13px}
+  .day select,.day input{width:100%}
+  .pkgs{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+  .gift-form{display:grid;gap:10px;grid-template-columns:2fr 1fr 1fr 2fr auto;align-items:end}
+  @media (max-width:760px){.gift-form{grid-template-columns:1fr 1fr}}
+  .gift-form label{margin:0 0 3px}
+</style>
+
+<h1>Rewards</h1>
+<p class="sub">Daily login bonus and gifts for players. Both arrive on the next app launch, without the “server or device?” dialog.</p>
+
+<div class="card">
+  <h2><span class="emoji">📅</span> Daily bonus</h2>
+  <p class="hint">On the first launch of a day the game shows the bonus calendar and grants today's reward. Launching on consecutive days moves one day further; a missed day or day 7 starts over at day 1.</p>
+  <label style="display:flex;gap:8px;align-items:center;margin:10px 0">
+    <input type="checkbox" id="db_on" {{ 'checked' if bonus.enabled }} style="width:auto"> Daily bonus enabled
+  </label>
+  <div class="days">
+    {% for d in bonus.days %}
+    <div class="day">
+      <b>Day {{ loop.index }}</b>
+      <select id="db_did_{{ loop.index0 }}">
+        {% for rid, rname in resources.items() %}<option value="{{ rid }}" {{ 'selected' if rid == d.did }}>{{ rname }}</option>{% endfor %}
+      </select>
+      <input type="number" min="1" id="db_val_{{ loop.index0 }}" value="{{ d.value }}">
+    </div>
+    {% endfor %}
+  </div>
+  <div class="actions" style="margin-top:12px"><button class="btn small" onclick="saveDaily()">Save</button></div>
+
+  {% if streaks %}
+  <h3 style="margin:18px 0 6px">Players</h3>
+  <table>
+    <tr><th>Account</th><th>Last bonus</th><th>Streak</th><th>Total</th><th></th></tr>
+    {% for s in streaks %}
+    <tr>
+      <td><a class="link" href="{{ url_for('account_page', account_id=s.account_id) }}">{{ s.label }}</a></td>
+      <td>{{ s.last_day }} {% if s.today %}<span class="badge ok">today</span>{% endif %}</td>
+      <td>Day {{ s.streak }}</td>
+      <td class="muted">{{ s.total }}×</td>
+      <td><button class="btn small blue" onclick="confirmApi('Reset the daily bonus of {{ s.label|e }}? The next launch shows day 1 again.','/api/rewards/daily/reset/{{ s.account_id }}',{},'Daily bonus reset ✓')">Reset</button></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+
+<div class="card">
+  <h2><span class="emoji">🎁</span> Send a gift</h2>
+  <p class="hint">The game credits the gift itself on its next launch, so it never overwrites progress.</p>
+  <div class="gift-form">
+    <div><label>Account</label>
+      <select id="g_acc">
+        {% for a in accounts %}<option value="{{ a.account_id }}">{{ label(a) }}{% if a.currency %} ({{ a.currency['3'] }} coins, {{ a.currency['2'] }} jelly){% endif %}</option>{% endfor %}
+      </select></div>
+    <div><label>Type</label>
+      <select id="g_did">{% for rid, rname in gift_resources.items() %}<option value="{{ rid }}">{{ rname }}</option>{% endfor %}</select></div>
+    <div><label>Amount</label><input type="number" id="g_amt" min="1" value="100"></div>
+    <div><label>Note (optional)</label><input type="text" id="g_note" maxlength="80"></div>
+    <div><button class="btn small" onclick="sendGift()">Send</button></div>
+  </div>
+  <div class="hint" style="margin-top:12px">Packages:</div>
+  <div class="pkgs">
+    {% for p in packages %}
+    <button class="btn small blue" onclick="pickPkg({{ p.did }},{{ p.value }},{{ p.name|tojson|forceescape }})">{{ '🟣' if p.did == 2 else '🪙' }} {{ p.name }} · {{ p.value }}</button>
+    {% endfor %}
+  </div>
+
+  {% if gifts %}
+  <h3 style="margin:18px 0 6px">History</h3>
+  <table>
+    <tr><th>Account</th><th>Gift</th><th>Note</th><th>Sent</th><th>Status</th><th></th></tr>
+    {% for g in gifts %}
+    <tr>
+      <td>{{ g.label }}</td>
+      <td><b>{{ '{:,}'.format(g.amount) }}</b> {{ g.resource }}</td>
+      <td class="muted">{{ g.note }}</td>
+      <td class="muted">{{ g.created_at|ago }}</td>
+      <td>{% if g.delivered_at %}<span class="badge ok">delivered</span>{% else %}<span class="badge warn">waiting for launch</span>{% endif %}</td>
+      <td>{% if not g.delivered_at %}<button class="btn small red" onclick="api('/api/rewards/gift/{{ g.id }}/cancel',{},null,false,'Gift cancelled')">Cancel</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
+
+<div class="explain">
+  <b>Why not an in-game jelly shop?</b> Buying in the game always goes through Apple's App Store, and the app is no longer listed there, so a purchase can never complete. The packages above give the same result from here.<br>
+  <b>How gifts work:</b> the server reports gifts to the game as completed purchases. The game adds them as “purchased” currency. Delivered gifts stay part of that total, so they cannot be cancelled afterwards.
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function saveDaily() {
+  const days = [];
+  for (let i = 0; i < 7; i++) days.push({did: +document.getElementById('db_did_' + i).value,
+                                         value: +document.getElementById('db_val_' + i).value});
+  api('/api/rewards/daily', {enabled: document.getElementById('db_on').checked, days}, null, false, 'Daily bonus saved ✓');
+}
+function pickPkg(did, value, name) {
+  document.getElementById('g_did').value = did;
+  document.getElementById('g_amt').value = value;
+  document.getElementById('g_note').value = name;
+}
+function sendGift() {
+  const sel = document.getElementById('g_acc');
+  const did = document.getElementById('g_did'), amt = +document.getElementById('g_amt').value;
+  if (!sel.value) { toast('No account', true); return; }
+  const who = sel.options[sel.selectedIndex].text.replace(/ \(.*$/, '');
+  ask(`Send ${amt} ${did.options[did.selectedIndex].text} to ${who}?`, 'Send').then(ok => ok &&
+    api('/api/rewards/gift', {account_id: sel.value, did: +did.value, amount: amt,
+                              note: document.getElementById('g_note').value}, null, false,
+        `${amt.toLocaleString()} ${did.options[did.selectedIndex].text} sent to ${who} ✓`));
+}
+</script>
+{% endblock %}

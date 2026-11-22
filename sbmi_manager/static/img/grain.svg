@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="40" viewBox="0 0 300 40" preserveAspectRatio="none">
+  <!-- own drawing: wood grain for planks -->
+  <g fill="none" stroke="#b05a12" stroke-width="1.2" opacity=".55" stroke-linecap="round">
+    <path d="M6 9c40-3 70 3 110 0s60-4 100 0 50 2 78-1"/>
+    <path d="M20 17c30 2 55-2 90 1M150 16c40-3 80 3 140 0"/>
+    <path d="M4 26c50 3 90-3 140 0s80 3 150-1"/>
+    <path d="M40 33c30-2 60 2 100 0M190 33c30 1 60-1 100 1"/>
+  </g>
+  <ellipse cx="228" cy="21" rx="9" ry="3.4" fill="none" stroke="#b05a12" stroke-width="1.2" opacity=".5"/>
+</svg>

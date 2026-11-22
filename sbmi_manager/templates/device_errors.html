@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Game errors · {{ dev.label }} · SBMI{% endblock %}
+{% block content %}
+<p class="muted" style="margin:0 0 4px"><a class="link" href="{{ url_for('devices_page') }}">← Devices</a></p>
+<h1>Game errors: {{ dev.label }}</h1>
+<p class="sub">When the game runs into an error it sends a report through the save channel. The server keeps these
+  reports here instead of storing them as the save, so the town on the server is never overwritten by them.</p>
+
+<div class="card">
+  {% if reports %}
+  <div class="actions" style="justify-content:space-between;margin-bottom:10px">
+    <span class="muted">{{ reports|length }} report{{ '' if reports|length == 1 else 's' }} · game {{ dev.app_build|build }}</span>
+    <button class="btn small red" onclick="confirmApi('Delete all error reports of {{ dev.label|e }}?','/api/device/{{ dev.device_id }}/errors/clear',{})">Delete all</button>
+  </div>
+  {% for r in reports %}
+  <details class="err" {{ 'open' if loop.first }}>
+    <summary>
+      <span class="badge warn">{{ r.error_tag or 'error' }}</span>
+      <b>{{ (r.exception or 'Unknown error')[:110] }}</b>
+      <span class="muted">· {{ r.created_at|dt }}</span>
+    </summary>
+    <dl class="kv">
+      <dt>Device</dt><dd>{{ r.device_type or '—' }}</dd>
+      <dt>System</dt><dd>{{ r.os_version or '—' }}</dd>
+      <dt>Game bundle</dt><dd>{{ r.bundle_version or '—' }}</dd>
+      <dt>Error</dt><dd>{{ r.exception or '—' }}</dd>
+    </dl>
+    {% if r.stack_trace %}<h3>Stack trace</h3><pre class="log">{{ r.stack_trace }}</pre>{% endif %}
+    {% if r.console_log %}<details><summary>Game console log</summary><pre class="log">{{ r.console_log }}</pre></details>{% endif %}
+    <div class="actions" style="margin-top:10px">
+      <a class="btn small blue" href="{{ url_for('api_client_error_raw', error_id=r.id) }}">⬇ Download full report ({{ (r.size / 1024)|round(1) }} KB)</a>
+      <button class="btn small red" onclick="confirmApi('Delete this report?','/api/client_error/{{ r.id }}/delete',{})">Delete</button>
+    </div>
+  </details>
+  {% endfor %}
+  {% else %}
+  <div class="empty">No error reports from this device. 🎉</div>
+  {% endif %}
+</div>
+{% endblock %}

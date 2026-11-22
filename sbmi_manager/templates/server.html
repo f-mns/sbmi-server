@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Server · SBMI{% endblock %}
+{% block content %}
+<h1>Server</h1>
+<p class="sub">The game server runs as a mitmproxy addon on this PC ({{ lan_ip }}, port {{ status.port }}).</p>
+
+<div class="grid cols-2">
+  <div class="card">
+    <h2><span class="emoji">📡</span> Game server</h2>
+    <div class="big-num" style="color:{{ '#7ff0a5' if status.running else '#ff9c94' }}">{{ '● Running' if status.running else '● Stopped' }}</div>
+    <p class="hint">Listens on <span class="mono">{{ lan_ip }}:{{ status.port }}</span> (all network interfaces).</p>
+    <div class="actions" style="margin-top:12px">
+      {% if status.running %}
+      <button class="btn red" onclick="confirmApi('Stop the server? Running games go offline.','/api/server/stop',{},'Server stopped')">⏹ Stop</button>
+      <button class="btn blue" onclick="confirmApi('Restart the server? Running games lose the connection for a few seconds.','/api/server/restart',{})">⟳ Restart</button>
+      {% else %}
+      <button class="btn" onclick="api('/api/server/start',{},null,false,'Server started ✓')">▶ Start</button>
+      {% endif %}
+    </div>
+    <h3>Backup</h3>
+    <p class="hint" style="margin-top:0">Accounts, saves, versions, devices, events and rewards are all in one SQLite file.</p>
+    <a class="btn small blue" href="{{ url_for('api_backup') }}">⬇ Download database backup</a>
+  </div>
+
+  <div class="card">
+    <h2><span class="emoji">📲</span> Set up an iPhone / iPad</h2>
+    <p class="hint" style="margin-top:0">Step by step for iPhone, iPad and Android: <a class="link" href="{{ url_for('setup_page') }}">open the setup assistant</a>.</p>
+    <ol class="steps">
+      <li>Connect the device to the <b>same Wi-Fi</b> as this PC.</li>
+      <li>Settings → Wi-Fi → ⓘ next to the network → <b>Configure Proxy</b> → <b>Automatic</b>.</li>
+      <li>Enter this URL:</li>
+    </ol>
+    <div class="copy" style="margin:6px 0 10px">
+      <code>{{ pac_url }}</code>
+      <button class="btn small" onclick="copyText({{ pac_url|tojson }})">Copy</button>
+    </div>
+    <ol class="steps" start="4">
+      <li>Start the game. The device shows up under <a class="link" href="{{ url_for('devices_page') }}">Devices</a>.</li>
+    </ol>
+    <p class="hint">Only the game's traffic goes through this PC; everything else on the device stays direct. Alternative: proxy <b>Manual</b> with server <span class="mono">{{ lan_ip }}</span>, port <span class="mono">{{ status.port }}</span>.</p>
+  </div>
+</div>
+
+<div class="card mt" id="backup">
+  <h2><span class="emoji">💾</span> Automatic backups</h2>
+  <p class="sub" style="margin-top:0">A copy of the whole database (all accounts, saves, devices and settings) is made
+    automatically. Older copies beyond the limit are deleted.</p>
+  <div class="row">
+    <div>
+      <label>Interval</label>
+      <select id="bk_interval">
+        {% for h, lbl in backup_intervals %}<option value="{{ h }}" {{ 'selected' if h == backup.interval_h }}>{{ lbl }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="fix" style="width:130px">
+      <label>Keep the last</label>
+      <input id="bk_keep" type="number" min="1" max="999" value="{{ backup.keep }}">
+    </div>
+    <div style="flex:2">
+      <label>Folder</label>
+      <input id="bk_dir" value="{{ backup.dir }}" placeholder="{{ backup_default_dir }}">
+    </div>
+  </div>
+  <div class="actions" style="margin-top:12px">
+    <button class="btn blue" onclick="api('/api/backup/settings',{interval_h:+document.getElementById('bk_interval').value,keep:+document.getElementById('bk_keep').value,dir:document.getElementById('bk_dir').value})">Save</button>
+    <button class="btn" onclick="api('/api/backup/run',{},null,false,'Backup created ✓')">💾 Back up now</button>
+    <span class="muted">
+      {% if backup.last %}Last backup {{ backup.last|ago }}{% else %}No backup yet{% endif %}
+      {% if backup.interval_h %} · next {{ backup_next|ago_future }}{% else %} · automatic backups are off{% endif %}
+    </span>
+  </div>
+  {% if backup.last_error %}<p class="err-text" style="margin:10px 0 0">⚠ Last backup failed: {{ backup.last_error }}</p>{% endif %}
+  {% if backups %}
+  <details style="margin-top:10px">
+    <summary>{{ backups|length }} backup{{ '' if backups|length == 1 else 's' }} in the folder</summary>
+    <table>
+      <tr><th>File</th><th>Size</th><th>Created</th><th></th></tr>
+      {% for b in backups %}
+      <tr><td class="mono">{{ b.name }}</td><td>{{ (b.size / 1048576)|round(1) }} MB</td><td>{{ b.mtime|dt }}</td>
+        <td><a class="btn small" href="{{ url_for('api_backup_file', name=b.name) }}">⬇ Download</a></td></tr>
+      {% endfor %}
+    </table>
+  </details>
+  {% endif %}
+  <p class="hint">To restore a backup: stop the server in the tray menu, replace <span class="mono">sbmi.sqlite3</span> in
+    <span class="mono">{{ data_dir }}</span> with the backup file (renamed to <span class="mono">sbmi.sqlite3</span>) and start the server again.</p>
+</div>
+
+<div class="card mt">
+  <h2><span class="emoji">📄</span> Server log</h2>
+  <div class="log-tools">
+    <input type="text" id="logfilter" placeholder="Filter, e.g. UPLOAD or a game tag" oninput="renderLog()">
+    <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="logerr" style="width:auto" onchange="renderLog()"> errors only</label>
+    <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="logauto" style="width:auto" onchange="autoLog()"> auto refresh</label>
+    <button class="btn small blue" onclick="loadLog()">⟳ Refresh</button>
+  </div>
+  <pre class="log" id="logbox">{{ log }}</pre>
+</div>
+
+<div class="explain mt">
+  <b>How saves sync:</b> every upload gets a server timestamp that the device remembers; on launch it only asks for newer saves.
+  Same device again → no prompt. Another device of the same account was newer, or the save was changed here → the game asks “server or device?”, at launch or at the next 5-minute sync.
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let RAW = document.getElementById('logbox').textContent, timer = null;
+function renderLog() {
+  const f = document.getElementById('logfilter').value.toLowerCase();
+  const err = document.getElementById('logerr').checked;
+  const lines = RAW.split('\n').filter(l => (!f || l.toLowerCase().includes(f)) &&
+                                            (!err || /error|warn|fehler|exception|failed/i.test(l)));
+  const b = document.getElementById('logbox');
+  b.textContent = lines.join('\n') || '(no matching lines)';
+  b.scrollTop = b.scrollHeight;
+}
+function loadLog() {
+  fetch('/api/server/log').then(r => r.json()).then(j => { RAW = j.log; renderLog(); });
+}
+function autoLog() {
+  clearInterval(timer);
+  if (document.getElementById('logauto').checked) timer = setInterval(loadLog, 3000);
+}
+renderLog();
+</script>
+{% endblock %}

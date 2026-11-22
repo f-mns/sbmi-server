@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SBMI Server{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/sponge.svg') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Lilita+One&display=swap">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="bubbles" aria-hidden="true"></div>
+  {% set ep = request.endpoint %}
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('dashboard') }}">
+      <img class="logo" src="{{ url_for('static', filename='img/sponge.svg') }}" alt="">
+      <span class="brand-txt">SBMI Server<small>unofficial</small></span>
+    </a>
+    <nav>
+      {% for ep_name, label, extra in [('dashboard','Overview',()),('accounts_page','Accounts',('account_page',)),
+          ('devices_page','Devices',('device_errors_page','device_settings_page')),('stats_page','Stats',()),('events_page','Events',()),('rewards_page','Rewards',()),
+          ('welcome_page','Welcome',()),('server_page','Server',()),('setup_page','Setup',())] %}
+      <a href="{{ url_for(ep_name) }}" {% if ep==ep_name or ep in extra %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="bell-wrap">
+      <button type="button" class="bell" id="bell" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" onclick="toggleBell(event)">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22Zm7-6V11a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1l-2-2Z"/></svg>
+        <span class="bell-count" id="bellCount" hidden></span>
+      </button>
+      <div class="bell-panel" id="bellPanel" hidden>
+        <div class="bell-head"><b>Notifications</b></div>
+        <div id="bellList"><div class="empty">Loading…</div></div>
+      </div>
+    </div>
+    <a class="status {{ 'online' if server.running else 'offline' }}" href="{{ url_for('server_page') }}" title="Game server {{ 'running' if server.running else 'stopped' }}">
+      <span class="dot"></span>{{ 'LIVE' if server.running else 'OFFLINE' }}
+    </a>
+  </header>
+
+  <main class="wrap">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer>SBMI Private Server · local · <a class="link" href="{{ url_for('api_backup') }}">Download database backup</a></footer>
+
+  <script>
+    // POST helper: success -> flash message survives the reload; error -> red toast
+    function api(url, data, cb, noReload, msg) {
+      fetch(url, {method:'POST', headers:{'Content-Type':'application/json'},
+                   body: JSON.stringify(data || {})})
+        .then(r => r.json()).then(j => {
+          if (j && j.needs_confirm) {      // server asks for an explicit, informed yes
+            ask(j.warning, j.confirm_label || 'Continue anyway', true).then(ok => {
+              if (ok) api(url, Object.assign({}, data || {}, {force: true}), cb, noReload, msg);
+            });
+            return;
+          }
+          if (j && j.ok === false) { toast(j.error || 'Error', true); return; }
+          cb && cb(j);
+          const m = msg || (j && j.message) || 'Saved ✓';
+          if (noReload) { toast(m); return; }
+          try { sessionStorage.setItem('flash', m); } catch (e) {}
+          setTimeout(() => location.reload(), 150);
+        })
+        .catch(e => toast('Error: ' + e, true));
+    }
+    // own confirm dialog: the browser's confirm() is blocked in some embedded browsers
+    function ask(msg, okLabel, danger) {
+      return new Promise(resolve => {
+        const bg = document.createElement('div');
+        bg.className = 'modal-bg';
+        bg.innerHTML = '<div class="modal" role="dialog" aria-modal="true"><p></p><div class="actions">' +
+          '<button class="btn blue" data-v="0">Cancel</button><button class="btn" data-v="1"></button></div></div>';
+        bg.querySelector('p').textContent = msg;
+        bg.querySelector('[data-v="1"]').textContent = okLabel || 'Yes';
+        if (danger) { bg.querySelector('.modal').classList.add('danger'); bg.querySelector('[data-v="1"]').classList.add('red'); }
+        const done = v => { bg.remove(); document.removeEventListener('keydown', key); resolve(v); };
+        const key = e => { if (e.key === 'Escape') done(false); };
+        bg.addEventListener('click', e => { if (e.target === bg) done(false); const v = e.target.dataset.v; if (v) done(v === '1'); });
+        document.addEventListener('keydown', key);
+        document.body.appendChild(bg);
+        bg.querySelector('[data-v="0"]').focus();      // safe default: Cancel
+      });
+    }
+    function confirmApi(msg, url, data, done) { ask(msg).then(ok => { if (ok) api(url, data, null, false, done); }); }
+    function toast(msg, bad) {
+      const d = document.createElement('div');
+      d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = msg;
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), bad ? 5000 : 2600);
+    }
+    function copyText(t, btn) {
+      navigator.clipboard && navigator.clipboard.writeText(t).then(() => toast('Copied ✓'));
+    }
+    // ---- notification bell: polls the server; red blinking while an unseen error is there ----
+    const BELL_ICON = {error:'⚠', warn:'⚠', device:'📱', backup:'💾', info:'ℹ'};
+    function esc(t) { const d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
+    function renderBell(j) {
+      const b = document.getElementById('bell'), c = document.getElementById('bellCount');
+      const n = j.unseen.total;
+      c.hidden = !n; c.textContent = n > 99 ? '99+' : n;
+      b.classList.toggle('alert', j.unseen.error > 0);
+      b.title = n ? n + ' new notification' + (n === 1 ? '' : 's') : 'No new notifications';
+      const list = document.getElementById('bellList');
+      if (!j.items.length) { list.innerHTML = '<div class="empty">No notifications yet.</div>'; return; }
+      list.innerHTML = j.items.map(it =>
+        '<a class="bell-item ' + esc(it.kind) + (it.seen ? '' : ' new') + '" href="' + esc(it.link || '#') + '">' +
+        '<span class="bi">' + (BELL_ICON[it.kind] || 'ℹ') + '</span><span><b>' + esc(it.title) + '</b>' +
+        (it.body ? '<small>' + esc(it.body) + '</small>' : '') + '<em>' + esc(it.ago) + '</em></span></a>').join('');
+    }
+    function loadBell() {
+      fetch('/api/notifications').then(r => r.json()).then(renderBell).catch(() => {});
+    }
+    function toggleBell(e) {
+      e.stopPropagation();
+      const p = document.getElementById('bellPanel'), b = document.getElementById('bell');
+      const open = p.hidden;
+      p.hidden = !open; b.setAttribute('aria-expanded', open);
+      if (open && !document.getElementById('bellCount').hidden) {
+        // opening = seen: stop the blinking, keep the new items highlighted until the panel closes
+        fetch('/api/notifications/seen', {method:'POST'}).then(() => {
+          document.getElementById('bellCount').hidden = true; b.classList.remove('alert');
+        });
+      }
+      if (!open) loadBell();
+    }
+    document.addEventListener('click', e => {
+      const p = document.getElementById('bellPanel');
+      if (!p.hidden && !e.target.closest('.bell-wrap')) { p.hidden = true; document.getElementById('bell').setAttribute('aria-expanded', false); loadBell(); }
+    });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { const p = document.getElementById('bellPanel'); if (!p.hidden) { p.hidden = true; loadBell(); } } });
+    loadBell(); setInterval(loadBell, 15000);
+    try { const f = sessionStorage.getItem('flash'); if (f) { sessionStorage.removeItem('flash'); toast(f); } } catch (e) {}
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

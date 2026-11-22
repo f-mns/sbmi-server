@@ -1,0 +1,20 @@
+# runtime data (dev mode keeps it in server/)
+server/*.pem
+server/*.sqlite3*
+server/*.log
+server/images/
+server/gamedata/
+server/gamedata_android/
+server/backups/
+# never commit game files
+*.ipa
+*.obb
+*.apk
+sbmi_manager/static/assets/
+# build
+build/
+dist/
+__pycache__/
+*.pyc
+.venv/
+build.log

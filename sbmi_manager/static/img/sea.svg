@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
+  <!-- own drawing: underwater scene (page background) -->
+  <defs>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7fd8f2"/><stop offset=".35" stop-color="#3aa9d8"/>
+      <stop offset=".75" stop-color="#1b7fb6"/><stop offset="1" stop-color="#11679a"/>
+    </linearGradient>
+    <linearGradient id="ray" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".38"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6dc93"/><stop offset="1" stop-color="#d9b25e"/>
+    </linearGradient>
+    <linearGradient id="far" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2f8fc0"/><stop offset="1" stop-color="#1f73a5"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#water)"/>
+  <!-- caustic shimmer at the surface -->
+  <g fill="none" stroke="#c9f3ff" stroke-width="3" opacity=".35" stroke-linecap="round">
+    <path d="M0 40c60-20 120 20 180 0s120-20 180 0 120 20 180 0 120-20 180 0 120 20 180 0 120-20 180 0 120 20 180 0 120-20 180 0 120 20 180 0"/>
+    <path d="M-40 92c70-18 130 18 200 0s130-18 200 0 130 18 200 0 130-18 200 0 130 18 200 0 130-18 200 0 130 18 200 0 130-18 200 0"/>
+  </g>
+  <!-- light rays -->
+  <g fill="url(#ray)">
+    <polygon points="180,0 300,0 520,760 300,760"/>
+    <polygon points="560,0 620,0 760,700 640,700"/>
+    <polygon points="900,0 1010,0 1180,780 960,780"/>
+    <polygon points="1300,0 1360,0 1440,640 1340,640"/>
+  </g>
+  <!-- distant rocks -->
+  <path d="M0 690c80-60 150-90 230-70s110-70 200-60 120 80 210 70 130-90 230-80 150 70 240 60 140-80 230-70 120 60 260 50V900H0z" fill="url(#far)" opacity=".75"/>
+  <!-- seaweed, back -->
+  <g fill="none" stroke="#2b8f66" stroke-width="16" stroke-linecap="round" opacity=".7">
+    <path d="M120 900c-20-60 30-110 0-170s20-110-5-160"/>
+    <path d="M168 900c20-50-25-100 5-150s-15-90 10-130"/>
+    <path d="M1410 900c-25-70 30-120 0-190s25-110 0-170"/>
+    <path d="M1470 900c15-50-20-90 5-140"/>
+    <path d="M760 900c-15-40 20-70 0-110"/>
+  </g>
+  <!-- sand -->
+  <path d="M0 790c140-30 270-10 420-25s280-30 430-10 300 30 450 5 220-20 300-10V900H0z" fill="url(#sand)"/>
+  <g fill="none" stroke="#c99a45" stroke-width="3" stroke-linecap="round" opacity=".55">
+    <path d="M80 840c40-10 80 10 120 0M300 860c50-12 90 8 140-2M620 835c40-10 80 8 120 0M900 870c50-10 100 10 150 0M1180 845c40-10 90 8 130-2M1420 868c30-8 60 6 100 0"/>
+  </g>
+  <!-- coral and stones on the sand -->
+  <g stroke="#7a2f3a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M1240 800c-6-40-30-60-28-90M1240 800c4-50 24-70 20-110M1240 790c18-30 46-40 52-70M1214 740c-18-10-26-30-24-46M1264 724c14-8 22-24 22-40" fill="none" stroke="#ff7f8f" stroke-width="16"/>
+    <path d="M330 815c-4-30 10-50 4-76M330 815c10-26 34-36 40-62M334 760c-14-8-22-24-22-38" fill="none" stroke="#ff9d4d" stroke-width="13"/>
+  </g>
+  <ellipse cx="520" cy="806" rx="46" ry="20" fill="#8aa0a8" stroke="#5d6f77" stroke-width="4"/>
+  <ellipse cx="1090" cy="824" rx="32" ry="14" fill="#9fb3ba" stroke="#5d6f77" stroke-width="4"/>
+  <!-- starfish -->
+  <path d="M1005 846l9-18 9 18 20 3-15 13 4 20-18-10-18 10 4-20-15-13z" fill="#ff8a3d" stroke="#a2481a" stroke-width="3" stroke-linejoin="round"/>
+  <!-- seaweed, front -->
+  <g fill="none" stroke="#3fb56e" stroke-width="14" stroke-linecap="round">
+    <path d="M40 900c-15-50 25-90 0-140s18-80-2-120"/>
+    <path d="M1560 900c18-60-22-100 4-160s-16-90 4-130"/>
+    <path d="M1530 900c-12-40 16-70-2-110"/>
+    <path d="M610 900c-10-30 14-50 0-80"/>
+  </g>
+  <!-- bubbles -->
+  <g fill="#e6f9ff" fill-opacity=".18" stroke="#ffffff" stroke-opacity=".7" stroke-width="3">
+    <circle cx="96" cy="300" r="14"/><circle cx="120" cy="250" r="8"/><circle cx="104" cy="214" r="5"/>
+    <circle cx="1500" cy="420" r="18"/><circle cx="1480" cy="360" r="10"/><circle cx="1494" cy="320" r="6"/>
+    <circle cx="820" cy="520" r="9"/><circle cx="834" cy="482" r="5"/>
+    <circle cx="1180" cy="200" r="7"/><circle cx="420" cy="140" r="6"/>
+  </g>
+</svg>

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Stats · SBMI{% endblock %}
+{% block content %}
+<h1>Statistics</h1>
+<p class="sub">Progress and activity per account. History points come from every save the game uploads; the game
+  events (quests, tasks, chests …) come from the statistics the game sends while playing.</p>
+
+{% if not accounts %}
+<div class="card"><div class="empty">No account yet.</div></div>
+{% else %}
+<div class="actions" style="margin-bottom:14px">
+  <select onchange="location.href='?account='+this.value+'&days={{ days }}'" aria-label="Account" style="flex:0 1 320px">
+    {% for a in accounts %}<option value="{{ a.account_id }}" {{ 'selected' if acc and a.account_id == acc.account_id }}>{{ account_label(a) }}{% if a.devices %} · {{ a.devices|map(attribute='tag')|join(', ') }}{% endif %}</option>{% endfor %}
+  </select>
+  <span class="seg">
+    {% for d in (7, 14, 30, 90) %}<a class="btn small {{ 'blue' if d == days }}" href="?account={{ acc.account_id }}&days={{ d }}">{{ d }} days</a>{% endfor %}
+  </span>
+</div>
+
+{% set L = data.latest %}
+<div class="stat-tiles">
+  <div class="stat-tile"><span>Level</span><b>{{ L.level if L and L.level is not none else '—' }}</b>
+    {% if L and data.first and data.first.level is not none and L.level != data.first.level %}<small>+{{ L.level - data.first.level }} since {{ data.first.ts|dt }}</small>{% endif %}</div>
+  <div class="stat-tile"><span>Coins</span><b class="coins">{{ '{:,}'.format(L.coins).replace(',', '.') if L and L.coins is not none else '—' }}</b></div>
+  <div class="stat-tile"><span>Jelly</span><b class="jelly">{{ '{:,}'.format(L.jelly).replace(',', '.') if L and L.jelly is not none else '—' }}</b></div>
+  <div class="stat-tile"><span>XP</span><b>{{ '{:,}'.format(L.xp).replace(',', '.') if L and L.xp is not none else '—' }}</b></div>
+  <div class="stat-tile"><span>Game starts</span><b>{{ data.sessions_win }}</b><small>last {{ days }} days</small></div>
+  <div class="stat-tile"><span>Last save</span><b style="font-size:16px">{{ L.ts|ago if L else '—' }}</b>{% if L %}<small>{{ L.detail }}</small>{% endif %}</div>
+</div>
+
+<div class="card mt">
+  <h2>Progress</h2>
+  {% if data.series|length < 2 %}
+  <div class="empty">Not enough saves yet for a history. Every save the game uploads adds a point.</div>
+  {% else %}
+  <div class="chart-grid">
+    <figure class="chart" data-key="level" data-title="Level"><figcaption>Level</figcaption><div class="plot"></div></figure>
+    <figure class="chart" data-key="coins" data-title="Coins"><figcaption>Coins</figcaption><div class="plot"></div></figure>
+    <figure class="chart" data-key="jelly" data-title="Jelly"><figcaption>Jelly</figcaption><div class="plot"></div></figure>
+  </div>
+  <details><summary>Show as table</summary>
+    <table><tr><th>Saved</th><th>Level</th><th>Coins</th><th>Jelly</th><th>XP</th></tr>
+      {% for p in data.series|reverse %}{% if loop.index <= 100 %}<tr><td>{{ p.t|dt }}</td><td>{{ p.level }}</td><td>{{ p.coins }}</td><td>{{ p.jelly }}</td><td>{{ p.xp }}</td></tr>{% endif %}{% endfor %}
+    </table>
+  </details>
+  {% endif %}
+</div>
+
+<div class="card mt">
+  <h2>Activity per day</h2>
+  <figure class="chart wide" id="activity"><figcaption>Game events per day (starts, saves and in-game events)</figcaption><div class="plot"></div></figure>
+</div>
+
+<div class="row mt" style="align-items:stretch">
+  <div class="card">
+    <h2>Highlights</h2>
+    {% if data.has_events %}
+    <table>
+      <tr><th>What</th><th>Last {{ days }} days</th><th>Total</th></tr>
+      {% for lbl, total, win in data.highlights %}<tr><td>{{ lbl }}</td><td>{{ win }}</td><td>{{ total }}</td></tr>{% endfor %}
+    </table>
+    <details><summary>All event types</summary>
+      <table>{% for lbl, n in data.counts %}<tr><td>{{ lbl }}</td><td>{{ n }}</td></tr>{% endfor %}</table>
+    </details>
+    {% else %}
+    <div class="empty">No game events received yet. They arrive while someone plays (quests, tasks, chests …);
+      the game sends them in batches.</div>
+    {% endif %}
+  </div>
+  <div class="card" style="flex:2">
+    <h2>Recent events</h2>
+    {% if data.recent %}
+    <div class="scroll-y">
+    <table>
+      <tr><th>When</th><th>Device</th><th>Event</th><th class="hide-sm">Details</th></tr>
+      {% for r in data.recent %}
+      <tr><td title="{{ r.ts|dt }}">{{ r.ts|ago }}</td><td>{{ r.who }}</td><td>{{ r.label }}</td><td class="hide-sm muted">{{ r.detail }}</td></tr>
+      {% endfor %}
+    </table>
+    </div>
+    {% else %}
+    <div class="empty">Nothing in the last {{ days }} days.</div>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if data %}
+<script>
+(function () {
+  const SERIES = {{ data.series|tojson }};
+  const DAYS = {{ data.per_day|tojson }};
+  const NS = 'http://www.w3.org/2000/svg';
+  const fmt = n => n == null ? '—' : Number(n).toLocaleString('de-DE');
+  const fmtDate = t => new Date(t * 1000).toLocaleString('de-DE', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function niceMax(v) {
+    if (v <= 0) return 1;
+    const p = Math.pow(10, Math.floor(Math.log10(v))), f = v / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+  }
+  function tooltip(host) {
+    let t = host.querySelector('.tip');
+    if (!t) { t = document.createElement('div'); t.className = 'tip'; t.hidden = true; host.appendChild(t); }
+    return t;
+  }
+  function placeTip(tip, host, x, y, html) {
+    tip.innerHTML = html; tip.hidden = false;
+    const w = tip.offsetWidth, W = host.clientWidth;
+    tip.style.left = Math.max(0, Math.min(W - w, x - w / 2)) + 'px';
+    tip.style.top = Math.max(0, y - tip.offsetHeight - 12) + 'px';
+  }
+
+  // one series per chart (small multiples): no legend, the caption names it
+  function lineChart(fig) {
+    const key = fig.dataset.key, host = fig.querySelector('.plot');
+    const pts = SERIES.filter(p => p[key] != null);
+    if (pts.length < 2) { host.innerHTML = '<div class="empty">No data</div>'; return; }
+    const W = host.clientWidth || 300, H = 150, L = 46, R = 14, T = 14, B = 22;
+    const t0 = pts[0].t, t1 = pts[pts.length - 1].t || t0 + 1;
+    let lo = Math.min(...pts.map(p => p[key])), hi = Math.max(...pts.map(p => p[key]));
+    if (key === 'level') { lo = Math.max(0, lo - 1); hi = hi + 1; } else { lo = 0; hi = niceMax(hi); }
+    const x = t => L + (W - L - R) * ((t - t0) / Math.max(1, t1 - t0));
+    const y = v => T + (H - T - B) * (1 - (v - lo) / Math.max(1, hi - lo));
+    const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
+      'aria-label': fig.dataset.title + ' from ' + fmt(pts[0][key]) + ' to ' + fmt(pts[pts.length - 1][key])});
+    for (const v of [lo, (lo + hi) / 2, hi]) {
+      el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid'}, svg);
+      el('text', {x: L - 6, y: y(v) + 3, 'text-anchor': 'end', class: 'axis'}, svg).textContent =
+        key === 'level' ? Math.round(v) : (v >= 10000 ? Math.round(v / 1000) + 'k' : fmt(Math.round(v)));
+    }
+    el('text', {x: L, y: H - 6, class: 'axis'}, svg).textContent = fmtDate(t0).split(',')[0];
+    el('text', {x: W - R, y: H - 6, 'text-anchor': 'end', class: 'axis'}, svg).textContent = fmtDate(t1).split(',')[0];
+    const d = pts.map((p, i) => (i ? 'L' : 'M') + x(p.t).toFixed(1) + ' ' + y(p[key]).toFixed(1)).join(' ');
+    el('path', {d, class: key === 'level' ? 'line step' : 'line'}, svg);
+    const last = pts[pts.length - 1];
+    el('circle', {cx: x(last.t), cy: y(last[key]), r: 4, class: 'dot'}, svg);
+    const cross = el('line', {y1: T, y2: H - B, class: 'cross', visibility: 'hidden'}, svg);
+    const hov = el('circle', {r: 5, class: 'dot hover', visibility: 'hidden'}, svg);
+    const hit = el('rect', {x: L, y: 0, width: W - L - R, height: H, fill: 'transparent'}, svg);
+    host.innerHTML = ''; host.appendChild(svg);
+    const tip = tooltip(host);
+    const show = ev => {
+      const r = svg.getBoundingClientRect(), mx = (ev.clientX - r.left) * (W / r.width);
+      let best = pts[0];
+      for (const p of pts) if (Math.abs(x(p.t) - mx) < Math.abs(x(best.t) - mx)) best = p;
+      const cx = x(best.t), cy = y(best[key]);
+      cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
+      hov.setAttribute('cx', cx); hov.setAttribute('cy', cy); hov.setAttribute('visibility', 'visible');
+      placeTip(tip, host, cx * r.width / W, cy * r.height / H,
+        '<b>' + fmt(best[key]) + '</b> ' + fig.dataset.title.toLowerCase() + '<br><small>' + fmtDate(best.t) + '</small>');
+    };
+    hit.addEventListener('mousemove', show);
+    hit.addEventListener('mouseleave', () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); hov.setAttribute('visibility', 'hidden'); });
+  }
+
+  function barChart(fig) {
+    const host = fig.querySelector('.plot');
+    const W = host.clientWidth || 600, H = 170, L = 34, R = 8, T = 12, B = 24, GAP = 2;
+    const vals = DAYS.map(d => d.sessions + d.events + d.saves);
+    const hi = niceMax(Math.max(1, ...vals));
+    const bw = (W - L - R) / DAYS.length;
+    const y = v => T + (H - T - B) * (1 - v / hi);
+    const svg = el('svg', {viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'img',
+      'aria-label': 'Game events per day, ' + vals.reduce((a, b) => a + b, 0) + ' in total'});
+    for (const v of [0, hi / 2, hi]) {
+      el('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid'}, svg);
+      el('text', {x: L - 6, y: y(v) + 3, 'text-anchor': 'end', class: 'axis'}, svg).textContent = Math.round(v);
+    }
+    const tip = tooltip(host);
+    DAYS.forEach((d, i) => {
+      const v = vals[i], x0 = L + i * bw + GAP / 2, w = Math.max(2, bw - GAP), top = y(v), base = y(0);
+      if (v > 0) {
+        const r = Math.min(4, w / 2, base - top);
+        el('path', {class: 'bar', d: `M${x0} ${base} V${top + r} Q${x0} ${top} ${x0 + r} ${top} H${x0 + w - r} Q${x0 + w} ${top} ${x0 + w} ${top + r} V${base} Z`}, svg);
+      }
+      const step = DAYS.length > 16 ? Math.ceil(DAYS.length / 8) : 1;
+      if (i % step === 0 || i === DAYS.length - 1) {
+        el('text', {x: x0 + w / 2, y: H - 7, 'text-anchor': 'middle', class: 'axis'}, svg).textContent = d.day.slice(8) + '.' + d.day.slice(5, 7) + '.';
+      }
+      const hit = el('rect', {x: L + i * bw, y: T, width: bw, height: H - T - B, fill: 'transparent'}, svg);
+      hit.addEventListener('mouseenter', () => {
+        const r = svg.getBoundingClientRect();
+        placeTip(tip, host, (x0 + w / 2) * r.width / W, top * r.height / H,
+          '<b>' + d.day.slice(8) + '.' + d.day.slice(5, 7) + '.</b><br>' + d.sessions + ' starts · ' + d.saves + ' saves · ' + d.events + ' events');
+      });
+      hit.addEventListener('mouseleave', () => { tip.hidden = true; });
+    });
+    host.innerHTML = ''; host.appendChild(svg);
+    host.appendChild(tip);
+  }
+
+  function draw() {
+    document.querySelectorAll('.chart[data-key]').forEach(lineChart);
+    const a = document.getElementById('activity'); if (a) barChart(a);
+  }
+  draw();
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(draw, 150); });
+})();
+</script>
+{% endif %}
+{% endblock %}

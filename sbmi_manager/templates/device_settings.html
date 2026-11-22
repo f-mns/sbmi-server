@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Game settings · {{ dev.label }} · SBMI{% endblock %}
+{% block content %}
+<p class="muted" style="margin:0 0 4px"><a class="link" href="{{ url_for('devices_page') }}">← Devices</a></p>
+<h1>Game settings: {{ dev.label }}</h1>
+<p class="sub">The game's <span class="mono">global_settings.json</span> for this device only. The server sends it
+  with the game data; the game reads it when it starts.</p>
+
+<div class="explain">
+  <b>How to apply:</b> after saving, close and open the game <b>twice</b>. The first start downloads the file,
+  the second one uses it. · Game: {{ dev.app_build|build }} ·
+  {% if vals.overrides %}<span class="badge warn">{{ vals.overrides|length }} changed</span>{% else %}<span class="badge ok">defaults</span>{% endif %}
+</div>
+
+{% if not has_file %}
+<div class="card"><div class="empty">The original settings file of this game version is missing from the server.</div></div>
+{% else %}
+{% set groups = [
+  ("Gameplay", ["offline_mode_visit_friends", "disable_visit_friends", "save_interval", "enable_auto_quests",
+                "community_event_banner_ping", "reboot_on_connection_change", "reboot_on_focus"]),
+  ("Debugging & testing", ["show_debug", "console_logging", "log_settings", "shake_log_dump", "assert_log_dump",
+                           "assert_valid_data", "debugDisplayControllers", "enable_random_quests", "legacy_game_load"]),
+  ("Advanced", ["network_retry_count", "patching_file_limit", "track_statistics", "statistics_tracking_interval",
+                "use_full_recipe_list", "production_iap", "current_bundle_version"]),
+] %}
+<form id="gs" onsubmit="return false">
+{% for title, keys in groups %}
+<div class="card">
+  <h2>{{ title }}</h2>
+  <table class="gs">
+    {% for k in keys %}
+    {% set kind, label, help = known[k] %}
+    {% set dv = vals.default[k] %}
+    {% set ev = vals.effective[k] %}
+    <tr data-key="{{ k }}" data-kind="{{ kind }}" data-default='{{ dv|tojson }}' class="{{ 'changed' if k in vals.overrides }}">
+      <td>
+        <b>{{ label }}</b>
+        {% if k in vals.server %}<span class="badge info" title="The server changes this for every {{ platform }} device">server default</span>{% endif %}
+        {% if help %}<div class="hint">{{ help }}</div>{% endif %}
+        <div class="muted mono">{{ k }}</div>
+      </td>
+      <td class="gs-val">
+        {% if kind == 'bool' %}
+        <label class="switch"><input type="checkbox" name="{{ k }}" {{ 'checked' if ev }} onchange="mark(this)"><span></span></label>
+        {% else %}
+        <input name="{{ k }}" value="{{ '' if ev is none else ev }}" inputmode="{{ 'decimal' if kind in ('int','float') else 'text' }}"
+               placeholder="{{ 'not set' if dv is none else dv }}" oninput="mark(this)">
+        {% endif %}
+      </td>
+      <td class="gs-reset"><button type="button" class="btn small" title="Back to default ({{ dv }})" onclick="resetRow(this)">↺</button></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endfor %}
+<div class="actions">
+  <button class="btn blue" onclick="save()">Save</button>
+  <button class="btn" onclick="confirmApi('Reset all settings of {{ dev.label|e }} to the defaults?','/api/device/{{ dev.device_id }}/settings',{values:{}})">Reset all</button>
+</div>
+</form>
+{% endif %}
+
+<script>
+  function valueOf(tr) {
+    const inp = tr.querySelector('input');
+    return tr.dataset.kind === 'bool' ? inp.checked : inp.value.trim();
+  }
+  function same(tr) {
+    const d = JSON.parse(tr.dataset.default), v = valueOf(tr);
+    if (tr.dataset.kind === 'bool') return v === !!d;
+    if (tr.dataset.kind === 'int' || tr.dataset.kind === 'float') return v === '' || Number(v) === Number(d);
+    return v === '' || v === String(d ?? '');
+  }
+  function mark(el) { const tr = el.closest('tr'); tr.classList.toggle('changed', !same(tr)); }
+  function resetRow(btn) {
+    const tr = btn.closest('tr'), inp = tr.querySelector('input'), d = JSON.parse(tr.dataset.default);
+    if (tr.dataset.kind === 'bool') inp.checked = !!d; else inp.value = d ?? '';
+    tr.classList.remove('changed');
+  }
+  function save() {
+    const values = {};
+    for (const tr of document.querySelectorAll('tr[data-key]')) {
+      const k = tr.dataset.kind, v = valueOf(tr);
+      if ((k === 'int' || k === 'float') && v !== '' && isNaN(Number(v))) { toast(tr.querySelector('b').textContent + ': not a number', true); return; }
+      if (!same(tr)) values[tr.dataset.key] = v;
+    }
+    api('/api/device/{{ dev.device_id }}/settings', {values});
+  }
+</script>
+{% endblock %}

@@ -1,0 +1,277 @@
+{% extends "base.html" %}
+{% block title %}Setup · SBMI{% endblock %}
+{% block content %}
+<style>
+  .wiz-steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding:0;list-style:none}
+  .wiz-steps li{padding:6px 12px;border-radius:20px;background:#0003;font-size:12px;font-weight:900;color:#e8c98a;border:2px solid transparent}
+  .wiz-steps li.on{background:var(--label);color:var(--ink);text-shadow:none}
+  .wiz-steps li.done{border-color:#7ff0a5;color:#7ff0a5}
+  .page{display:none}.page.on{display:block}
+  .lead{font-size:15px;line-height:1.6;margin:0 0 12px}
+  .checks{display:grid;gap:10px;margin:14px 0}
+  .check{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:12px;background:#0003;border:2px solid rgba(0,0,0,.3)}
+  .check .light{flex:0 0 26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;color:#fff;background:#8a7a60}
+  .check.ok .light{background:#2e964f}.check.bad .light{background:#cf4034}
+  .check .txt{flex:1;font-size:13px;line-height:1.45}
+  .check .txt b{font-size:14px}
+  .check.ok .gd-form .hint{display:none}
+  .gd-form input[type=file]{padding:5px 8px;font-size:12px}
+  .pick{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin:14px 0}
+  .pick button{all:unset;cursor:pointer;padding:22px;border-radius:16px;background:#0003;border:4px solid rgba(0,0,0,.3);text-align:center}
+  .pick button:hover{border-color:var(--label)}
+  .pick button.sel{border-color:var(--label);background:#ffe23b22}
+  .pick .big{font-size:46px;display:block}
+  .pick b{font-size:17px;color:var(--label)}
+  ol.tut{counter-reset:s;list-style:none;margin:10px 0;padding:0}
+  ol.tut>li{counter-increment:s;position:relative;padding:12px 12px 12px 56px;margin-bottom:10px;border-radius:12px;background:#0003;font-size:14px;line-height:1.55}
+  ol.tut>li::before{content:counter(s);position:absolute;left:12px;top:10px;width:32px;height:32px;border-radius:50%;
+    background:var(--label);color:var(--ink);font-weight:900;display:flex;align-items:center;justify-content:center;text-shadow:none}
+  .path{display:inline-block;background:#241205;color:#bfe8ff;border-radius:6px;padding:1px 7px;font-size:13px;text-shadow:none}
+  .url-big{font-size:20px !important;font-weight:900;letter-spacing:.3px}
+  .nav-row{display:flex;gap:10px;justify-content:space-between;margin-top:18px;flex-wrap:wrap}
+  .ip-opt{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:#0002;margin:6px 0;cursor:pointer}
+  .ip-opt input{width:auto}
+  .wait{display:flex;gap:14px;align-items:center;padding:16px;border-radius:14px;background:#0003;font-size:15px}
+  .spinner{width:28px;height:28px;border:4px solid #fff3;border-top-color:var(--label);border-radius:50%;animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .success{font-size:22px;font-weight:900;color:#7ff0a5}
+</style>
+
+<h1>Setup assistant</h1>
+<p class="sub">{% if first %}Welcome! This takes about 5 minutes. You can open this assistant again any time under <b>Setup</b>.{% else %}Go through the steps again, e.g. for a new phone or after the PC's address changed.{% endif %}</p>
+
+<ul class="wiz-steps" id="steps">
+  <li data-s="0">1 · Welcome</li><li data-s="1">2 · This PC</li><li data-s="2">3 · Your device</li>
+  <li data-s="3">4 · Connect</li><li data-s="4">5 · Test</li>
+</ul>
+
+<!-- 1 welcome -->
+<div class="card page" data-p="0">
+  <h2><span class="emoji">👋</span> What is this?</h2>
+  <p class="lead">The official servers of <b>SpongeBob Moves In</b> were switched off. This program turns your PC into a replacement server, so the game works again: your town is saved, events and daily bonus work, and you can play on several devices.</p>
+  <h3>What you need</h3>
+  <div class="checks">
+    <div class="check"><div class="light">💻</div><div class="txt"><b>This PC</b><br>It has to be switched on while you play. The server starts by itself when Windows starts.</div></div>
+    <div class="check"><div class="light">📱</div><div class="txt"><b>A phone or tablet with the game</b><br>iPhone/iPad or Android, with SpongeBob Moves In installed.</div></div>
+    <div class="check"><div class="light">📶</div><div class="txt"><b>The same Wi-Fi</b><br>The PC and the phone must be in the same home network (same router). The PC can also be connected with a cable to that router.</div></div>
+  </div>
+  <p class="hint">Nothing is changed on your phone except one Wi-Fi setting that tells the game where this server is. Other apps keep using the internet as before.</p>
+  <div class="nav-row"><span></span><button class="btn" onclick="go(1)">Let's start →</button></div>
+</div>
+
+<!-- 2 this PC -->
+<div class="card page" data-p="1">
+  <h2><span class="emoji">💻</span> Check this PC</h2>
+  <p class="lead">Each line should turn green. If one stays red, press the button next to it.</p>
+  <div class="checks">
+    <div class="check" id="c_server"><div class="light">…</div>
+      <div class="txt"><b>Server is running</b><br><span class="d">Checking…</span></div>
+      <button class="btn small" id="b_server" onclick="api('/api/setup/server',{},refresh,true)">Start server</button></div>
+    <div class="check" id="c_fw"><div class="light">…</div>
+      <div class="txt"><b>Windows allows your phone to reach this PC</b><br><span class="d">Checking…</span></div>
+      <button class="btn small" id="b_fw" onclick="api('/api/setup/firewall',{},()=>setTimeout(refresh,4000),true)">Allow</button></div>
+    <div class="check" id="c_auto"><div class="light">…</div>
+      <div class="txt"><b>Starts together with Windows</b><br><span class="d">Checking…</span></div>
+      <button class="btn small" id="b_auto" onclick="api('/api/setup/autostart',{on:!S.autostart},refresh,true)">Turn on</button></div>
+    <div class="check" id="c_game"><div class="light">…</div>
+      <div class="txt"><b>Game data from your own copy of the game</b><br><span class="d">Checking…</span>
+        <div class="gd-form">
+          <div class="row" style="margin-top:8px">
+            <input type="text" id="gd_path" placeholder="e.g. C:\Downloads\SpongeBob.ipa  or  main.21198.obb">
+            <button class="btn small fix" onclick="gdImport()">Import</button>
+          </div>
+          <div class="row" style="margin-top:6px;align-items:center">
+            <input type="file" id="gd_file" accept=".ipa,.obb,.zip,.apk">
+            <button class="btn small blue fix" onclick="gdUpload()">Upload</button>
+          </div>
+          <p class="hint" style="margin:6px 0 0">This program contains no game files. Choose the game's <b>.ipa</b> (iPhone/iPad)
+            or the <b>main.….obb</b> from <span class="path">Android/obb/…</span> (Android). Only a few text tables are copied out of it.
+            Tip: in Explorer, Shift + right-click the file → “Copy as path”.</p>
+        </div>
+      </div></div>
+  </div>
+
+  <h3>The address of this PC</h3>
+  <p class="hint" style="margin-top:0">Your phone needs to know where to find this PC in your home network. We picked the right address for you; only change it if you know the PC is connected differently (e.g. over Wi-Fi and cable at the same time).</p>
+  <div id="iplist">
+    {% for c in ips %}
+    <label class="ip-opt"><input type="radio" name="ip" value="{{ c.ip }}" {{ 'checked' if c.ip == pc_ip }} onchange="setIp(this.value)">
+      <span><b>{{ c.ip }}</b> <span class="muted">{{ c.name }}{% if c.recommended %} · recommended{% endif %}{% if c.virtual %} · virtual adapter, usually wrong{% endif %}</span></span></label>
+    {% endfor %}
+    {% if pc_ip not in ips|map(attribute='ip')|list %}
+    <label class="ip-opt"><input type="radio" name="ip" value="{{ pc_ip }}" checked onchange="setIp(this.value)"><span><b>{{ pc_ip }}</b> <span class="muted">saved earlier</span></span></label>
+    {% endif %}
+  </div>
+  <details style="margin-top:8px">
+    <summary>Tip: keep this address from changing</summary>
+    <p class="hint">Your router hands out these addresses and may give the PC a different one after a restart. Then the game can't find the server any more and you'd have to change the setting on the phone again.
+      To avoid that, open your router's settings (e.g. <span class="mono">fritz.box</span> or <span class="mono">192.168.0.1</span>) and look for “always assign the same IP address” / “address reservation” for this PC.
+      If you skip this and it ever stops working, simply open this assistant again: it shows the new address.</p>
+  </details>
+  <div class="nav-row"><button class="btn blue" onclick="go(0)">← Back</button><button class="btn" onclick="go(2)">Next →</button></div>
+</div>
+
+<!-- 3 device -->
+<div class="card page" data-p="2">
+  <h2><span class="emoji">📱</span> Which device do you play on?</h2>
+  <div class="pick">
+    <button id="p_ios" onclick="pick('ios')"><span class="big">🍎</span><b>iPhone or iPad</b><br><span class="muted">Apple</span></button>
+    <button id="p_android" onclick="pick('android')"><span class="big">🤖</span><b>Android</b><br><span class="muted">Samsung, Pixel, Xiaomi, …</span></button>
+  </div>
+  <p class="hint">More than one device? Finish the setup for one, then open the assistant again for the next.</p>
+  <div class="nav-row"><button class="btn blue" onclick="go(1)">← Back</button><button class="btn" id="n_dev" onclick="go(3)" disabled>Next →</button></div>
+</div>
+
+<!-- 4 connect -->
+<div class="card page" data-p="3">
+  <h2><span class="emoji">🔗</span> Connect your <span id="devname">device</span></h2>
+  <p class="lead">You will type one web address into the Wi-Fi settings of your device. It is this one:</p>
+  <div class="copy" style="margin-bottom:14px"><code class="url-big" id="pac">…</code><button class="btn small" onclick="copyText(S.pac_url)">Copy</button></div>
+
+  <div id="tut_ios" hidden>
+    <ol class="tut">
+      <li>Make sure the iPhone/iPad is connected to your <b>home Wi-Fi</b> (the same one as this PC).</li>
+      <li>Open <span class="path">Settings</span> → <span class="path">Wi-Fi</span>.</li>
+      <li>Tap the blue <b>ⓘ</b> next to the name of your Wi-Fi.</li>
+      <li>Scroll all the way down and tap <span class="path">Configure Proxy</span>.</li>
+      <li>Choose <span class="path">Automatic</span>.</li>
+      <li>In the field <b>URL</b> type the address from above exactly as shown:<br><code class="path" data-pac>…</code></li>
+      <li>Tap <span class="path">Save</span> in the top right corner.</li>
+      <li>Close the game completely if it was open (swipe it away in the app switcher) and start it again.</li>
+    </ol>
+    <p class="hint"><b>Playing without this PC later?</b> Go back to <span class="path">Configure Proxy</span> and choose <span class="path">Off</span>.</p>
+  </div>
+
+  <div id="tut_android" hidden>
+    <ol class="tut">
+      <li>Make sure the device is connected to your <b>home Wi-Fi</b> (the same one as this PC).</li>
+      <li>Open <span class="path">Settings</span> → <span class="path">Network &amp; internet</span> (Samsung: <span class="path">Connections</span>) → <span class="path">Wi-Fi</span>.</li>
+      <li>Tap the <b>⚙ gear</b> next to your Wi-Fi (on some phones: press and hold the Wi-Fi name and choose <span class="path">Modify network</span>).</li>
+      <li>Tap the <b>✎ pencil</b> or <span class="path">Advanced options</span> / <span class="path">View more</span>, until you see <span class="path">Proxy</span>.</li>
+      <li>Set <span class="path">Proxy</span> to <span class="path">Proxy Auto-Config</span> (Samsung: <span class="path">Auto</span>).</li>
+      <li>In the field <b>PAC URL</b> type the address from above exactly as shown:<br><code class="path" data-pac>…</code></li>
+      <li>Tap <span class="path">Save</span>.</li>
+      <li>Close the game completely if it was open and start it again.</li>
+    </ol>
+    <p class="hint">The menu names differ a little between manufacturers; look for “Proxy”. <b>Playing without this PC later?</b> Set Proxy back to <span class="path">None</span>.</p>
+    <details>
+      <summary>Older Android (5.x): the game stays offline after a restart of the phone?</summary>
+      <p class="hint">Some older Android versions forget the “Auto-Config” setting after a restart. Then set <span class="path">Proxy</span> to
+        <span class="path">Manual</span> instead and enter: host name <code class="path" data-ip>…</code>, port <code class="path">{{ port }}</code>.
+        Other apps keep working normally; only the game talks to this PC.</p>
+    </details>
+  </div>
+
+  <div class="nav-row"><button class="btn blue" onclick="go(2)">← Back</button><button class="btn" onclick="go(4)">Done, test it →</button></div>
+</div>
+
+<!-- 5 test -->
+<div class="card page" data-p="4">
+  <h2><span class="emoji">🧪</span> Test the connection</h2>
+  <div id="t_wait">
+    <p class="lead">Now start <b>SpongeBob Moves In</b> on your device. This page notices automatically when the game reaches the server.</p>
+    <div class="wait"><div class="spinner"></div><div>Waiting for your device…</div></div>
+    <details style="margin-top:14px">
+      <summary>Nothing happens after a minute?</summary>
+      <ul class="hint" style="font-size:13px;line-height:1.7">
+        <li>Is the device in the <b>same Wi-Fi</b> as this PC (not mobile data, not a guest network)?</li>
+        <li>Check the address in the Wi-Fi setting again, letter by letter: <code class="path" data-pac>…</code></li>
+        <li>Close the game completely and start it again.</li>
+        <li>Go back to step 2: all lines must be green. On some PCs Windows asks “Allow access?” the first time: click <b>Allow</b>.</li>
+        <li>Test in the device's browser: open <code class="path" data-pac>…</code>. If you see a short text with “FindProxyForURL”, the connection to the PC works.</li>
+      </ul>
+    </details>
+  </div>
+  <div id="t_ok" hidden>
+    <p class="success">🎉 It works!</p>
+    <p class="lead"><b id="t_dev"></b> is connected to your server. Your town is now saved on this PC.</p>
+    <p class="hint">Good to know: on the first start the game may ask whether to load the game from the <b>server</b> or keep the one on the <b>device</b>. Choose <b>device</b> to keep your current town.</p>
+  </div>
+  <div class="nav-row">
+    <button class="btn blue" onclick="go(3)">← Back</button>
+    <button class="btn" onclick="finish()">Finish setup ✓</button>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let S = {}, step = 0, platform = '', testSince = 0, poll = null;
+function setCheck(id, ok, okText, badText, btn) {
+  const el = document.getElementById(id);
+  el.className = 'check ' + (ok ? 'ok' : 'bad');
+  el.querySelector('.light').textContent = ok ? '✓' : '!';
+  el.querySelector('.d').textContent = ok ? okText : badText;
+  if (btn) document.getElementById(btn).hidden = ok;
+}
+function refresh() {
+  return fetch('/api/setup/status?since=' + testSince).then(r => r.json()).then(j => {
+    S = j;
+    setCheck('c_server', j.running, 'Yes, the server is ready.', 'The server is not running yet.', 'b_server');
+    {% if frozen %}
+    setCheck('c_fw', j.firewall, 'Yes, devices in your home network may connect.', 'Windows may block your phone. Press “Allow” and confirm the Windows prompt with “Yes”.', 'b_fw');
+    setCheck('c_auto', j.autostart, 'Yes, the server starts when you switch on the PC.', 'Off: you would have to start “SBMI Server” yourself after every restart.', 'b_auto');
+    {% else %}
+    setCheck('c_fw', true, 'Developer mode: managed by you.', '', 'b_fw');
+    setCheck('c_auto', true, 'Developer mode: not used.', '', 'b_auto');
+    {% endif %}
+    const gd = j.gamedata || {}, have = [];
+    if (gd.ios && gd.ios.ok) have.push('iPhone/iPad');
+    if (gd.android && gd.android.ok) have.push('Android');
+    setCheck('c_game', have.length > 0, 'Found for ' + have.join(' and ') + '.' + (have.length < 2 ? ' Playing on the other system too? Import its file as well.' : ''),
+             'Missing: events, store and daily bonus need tables from the game. Import your copy below.');
+    document.getElementById('pac').textContent = j.pac_url;
+    document.querySelectorAll('[data-pac]').forEach(e => e.textContent = j.pac_url);
+    document.querySelectorAll('[data-ip]').forEach(e => e.textContent = j.pc_ip);
+    if (step === 4 && j.devices.length) {
+      document.getElementById('t_wait').hidden = true;
+      document.getElementById('t_ok').hidden = false;
+      document.getElementById('t_dev').textContent = j.devices[0].label;
+    }
+  });
+}
+function go(n) {
+  step = n;
+  document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', +p.dataset.p === n));
+  document.querySelectorAll('#steps li').forEach(l => {
+    const s = +l.dataset.s; l.className = s === n ? 'on' : (s < n ? 'done' : '');
+  });
+  if (n === 4 && !testSince) testSince = S.now || Math.floor(Date.now() / 1000);
+  clearInterval(poll);
+  poll = setInterval(refresh, n === 4 ? 2500 : 6000);
+  refresh();
+  window.scrollTo(0, 0);
+}
+function pick(p) {
+  platform = p;
+  document.getElementById('p_ios').classList.toggle('sel', p === 'ios');
+  document.getElementById('p_android').classList.toggle('sel', p === 'android');
+  document.getElementById('n_dev').disabled = false;
+  document.getElementById('tut_ios').hidden = p !== 'ios';
+  document.getElementById('tut_android').hidden = p !== 'android';
+  document.getElementById('devname').textContent = p === 'ios' ? 'iPhone / iPad' : 'Android device';
+}
+function gdDone(j) {
+  toast((j && j.message) || 'Error', !(j && j.ok));
+  refresh();
+}
+function gdImport() {
+  const path = document.getElementById('gd_path').value.trim();
+  if (!path) return toast('Enter the path of the file first', true);
+  toast('Importing…');
+  fetch('/api/setup/gamedata', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({path})})
+    .then(r => r.json()).then(gdDone).catch(() => gdDone(null));
+}
+function gdUpload() {
+  const f = document.getElementById('gd_file').files[0];
+  if (!f) return toast('Choose a file first', true);
+  const fd = new FormData(); fd.append('file', f);
+  toast('Uploading ' + Math.round(f.size / 1048576) + ' MB…');
+  fetch('/api/setup/gamedata', {method:'POST', body: fd}).then(r => r.json()).then(gdDone).catch(() => gdDone(null));
+}
+function setIp(ip) { api('/api/setup/pc_ip', {ip}, refresh, true); }
+function finish() {
+  api('/api/setup/done', {}, () => { location.href = '{{ url_for('dashboard') }}'; }, true, 'Setup finished ✓');
+}
+go(0);
+</script>
+{% endblock %}

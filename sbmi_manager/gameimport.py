@@ -1,0 +1,115 @@
+"""Import the game tables the server needs from the user's own copy of the game.
+
+The program ships without any game files. The user points it at
+  * the iOS app (.ipa, or the extracted .app / Payload folder) -> DATA_DIR/gamedata
+  * the Android data file (main.*.obb, or its extracted folder) -> DATA_DIR/gamedata_android
+and only the few text tables listed below are copied out of it.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import tempfile
+import zipfile
+from typing import Any, Dict, List, Optional, Tuple
+
+from . import paths
+
+_SHEETS = ("Costumes", "EventItems", "Events", "ItemIdentities", "Resources", "Sound", "Tasks", "MicroEvents")
+# relative to the game's data root (iOS: <app>/Data/Raw, Android: assets)
+IOS_FILES = (["Spreadsheets/export/%s.csv" % n for n in _SHEETS + ("IAPIdentities",)]
+             + ["Quests/q_%d.json" % i for i in range(4)] + ["Sound/Music.json", "global_settings.json"])
+ANDROID_FILES = (["Spreadsheets/export/%s.csv" % n for n in _SHEETS]
+                 + ["Quests/q_%d.json" % i for i in range(4)]
+                 + ["Sound/Music.json", "PatchyTown/game.json", "global_settings.json"])
+# a file that must be there for the copy to count as "found"
+_KEY = "Spreadsheets/export/Events.csv"
+
+_IOS_RE = re.compile(r"^(?:.*/)?[^/]+\.app/Data/Raw/(.+)$")
+_ANDROID_RE = re.compile(r"^(?:.*/)?assets/(.+)$")
+
+
+def status() -> Dict[str, Any]:
+    def one(target: str, files: List[str]) -> Dict[str, Any]:
+        have = [f for f in files if _find(target, f)]
+        return {"ok": bool(_find(target, _KEY)), "count": len(have), "total": len(files)}
+    return {"ios": one("ios", IOS_FILES), "android": one("android", ANDROID_FILES)}
+
+
+def _find(target: str, rel: str) -> Optional[str]:
+    if target == "ios":
+        parts = rel.split("/")
+        return paths.game_file(*parts)
+    return paths.android_file(rel)
+
+
+def _match(name: str) -> Optional[Tuple[str, str]]:
+    """('ios'|'android', rel) for an archive/folder entry we want, else None."""
+    name = name.replace("\\", "/")
+    m = _IOS_RE.match(name)
+    if m and m.group(1) in IOS_FILES:
+        return "ios", m.group(1)
+    m = _ANDROID_RE.match(name)
+    if m and m.group(1) in ANDROID_FILES:
+        return "android", m.group(1)
+    return None
+
+
+def _write(target: str, rel: str, data: bytes, staged: Dict[str, Dict[str, bytes]]) -> None:
+    staged.setdefault(target, {})[rel] = data
+
+
+def import_path(src: str) -> Dict[str, Any]:
+    """Copy the tables out of an .ipa / .obb / .apk / .zip or an extracted folder."""
+    src = (src or "").strip().strip('"')
+    if not src or not os.path.exists(src):
+        return {"ok": False, "message": "File or folder not found"}
+    staged: Dict[str, Dict[str, bytes]] = {}
+    if os.path.isdir(src):
+        for dp, _, files in os.walk(src):
+            for f in files:
+                full = os.path.join(dp, f)
+                hit = _match(os.path.relpath(full, os.path.dirname(src)))
+                if hit:
+                    with open(full, "rb") as fh:
+                        _write(hit[0], hit[1], fh.read(), staged)
+    else:
+        if not zipfile.is_zipfile(src):
+            return {"ok": False, "message": "This is not an .ipa, .obb or .zip file"}
+        with zipfile.ZipFile(src) as z:
+            for info in z.infolist():
+                hit = _match(info.filename)
+                if hit and info.file_size < 50 * 1024 * 1024:
+                    _write(hit[0], hit[1], z.read(info), staged)
+    found = [t for t, files in staged.items() if _KEY in files]
+    if not found:
+        return {"ok": False, "message": "No game tables found in it. Choose the SpongeBob Moves In .ipa (iPhone) "
+                                        "or the main.….obb file (Android)."}
+    for target in found:
+        dest = os.path.join(paths.DATA_DIR, "gamedata" if target == "ios" else "gamedata_android")
+        tmp = dest + ".new"
+        shutil.rmtree(tmp, ignore_errors=True)
+        for rel, data in staged[target].items():
+            p = os.path.join(tmp, *rel.split("/"))
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            with open(p, "wb") as fh:
+                fh.write(data)
+        shutil.rmtree(dest, ignore_errors=True)
+        os.replace(tmp, dest)
+    names = " and ".join({"ios": "iPhone/iPad", "android": "Android"}[t] for t in found)
+    return {"ok": True, "message": "Game data for %s imported ✓" % names, "imported": found}
+
+
+def import_upload(fileobj) -> Dict[str, Any]:
+    """Same as import_path for a file uploaded through the browser."""
+    fd, tmp = tempfile.mkstemp(suffix=".zip", dir=paths.DATA_DIR)
+    os.close(fd)
+    try:
+        fileobj.save(tmp)
+        return import_path(tmp)
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass

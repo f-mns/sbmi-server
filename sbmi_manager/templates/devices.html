@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Devices · SBMI{% endblock %}
+{% block content %}
+<h1>Devices</h1>
+<p class="sub">Every iPhone/iPad that connected to this server. Devices of the same account play the same save.</p>
+
+{% if devices %}
+<div class="dev-grid">
+  {% for d in devices %}
+  {% set acc = accounts|selectattr('account_id','equalto',d.account_id)|first %}
+  <div class="dev">
+    <div class="dev-head">
+      <b>{{ d.label }}</b>
+      <span class="badge {{ d.sync[0] }}" title="{{ {'ok':'This device has the latest server save','warn':'The server has a newer save; the game will ask which one to continue with','none':'Nothing uploaded yet'}[d.sync[0]] }}">{{ d.sync[1] }}</span>
+    </div>
+    <dl class="kv">
+      <dt>Account</dt><dd><a class="link" href="{{ url_for('account_page', account_id=d.account_id) }}">{{ account_label(acc) }}</a></dd>
+      <dt>Last seen</dt><dd>{{ d.last_seen|ago }}</dd>
+      <dt>Game version</dt><dd>{{ d.app_build|build }}</dd>
+      <dt>Game tag</dt><dd><span class="tag">{{ d.tag }}</span></dd>
+      <dt>Game Center</dt><dd class="mono">{{ d.gamecenter_id or '—' }}</dd>
+      <dt>Device ID</dt><dd class="mono">{{ d.device_id }}</dd>
+      {% set er = errors.get(d.device_id) %}
+      <dt{% if er %} class="err-text"{% endif %}>Game errors</dt><dd>{% if er %}<a class="link err-link" href="{{ url_for('device_errors_page', device_id=d.device_id) }}">⚠ {{ er.count }} report{{ '' if er.count == 1 else 's' }}</a> <span class="muted">last {{ er.last|ago }}</span>{% else %}<span class="muted">none</span>{% endif %}</dd>
+      {% set ov = d.settings_override|fromjson_count %}
+      <dt>Game settings</dt><dd><a class="link" href="{{ url_for('device_settings_page', device_id=d.device_id) }}">{% if ov %}⚙ {{ ov }} changed{% else %}⚙ defaults{% endif %}</a></dd>
+      {% if d.welcome_pending %}<dt>Welcome</dt><dd><span class="badge info">shown on next launch</span></dd>{% endif %}
+    </dl>
+
+    <div class="sect">
+      <label style="margin-top:0">Name (only shown here)</label>
+      <div class="inline-edit">
+        <input id="n_{{ loop.index }}" value="{{ d.display_name or '' }}" placeholder="{{ d.tag }}"
+               onkeydown="if(event.key==='Enter')this.nextElementSibling.click()">
+        <button class="btn small blue" onclick="api('/api/device/{{ d.device_id }}/name',{name:document.getElementById('n_{{ loop.index }}').value},null,false,'Name saved ✓')">Save</button>
+      </div>
+    </div>
+
+    <div class="sect">
+      <label style="margin-top:0">Account</label>
+      <div class="actions">
+        <select id="m_{{ loop.index }}" style="flex:1">
+          <option value="">Move to another account…</option>
+          {% for a in accounts if a.account_id != d.account_id %}
+          {% set clash = a.devices|selectattr('app_build')|rejectattr('app_build','equalto',d.app_build)|list if d.app_build else [] %}
+          <option value="{{ a.account_id }}">{{ account_label(a) }}{% if clash %} ⚠ other game version ({{ clash[0].app_build|build }}){% endif %}</option>
+          {% endfor %}
+        </select>
+        <button class="btn small" onclick="var v=document.getElementById('m_{{ loop.index }}').value; if(!v){toast('Pick an account first',true);return;} confirmApi('Move {{ d.label|e }} to this account? On the next launch the game may ask which save to continue with.','/api/device/{{ d.device_id }}/move',{account_id:v},'Device moved ✓')">Move</button>
+      </div>
+      <div class="actions" style="margin-top:8px">
+        <button class="btn small" title="Give the device its own new account" onclick="confirmApi('Give {{ d.label|e }} its own account? It keeps its local save and uploads it to the new account.','/api/device/{{ d.device_id }}/unlink',{},'Device has its own account now ✓')">Own account</button>
+        <button class="btn small blue" onclick="api('/api/device/{{ d.device_id }}/welcome',{},null,false,'Welcome image will be shown on the next launch ✓')">👋 Show welcome again</button>
+        <button class="btn small red" style="margin-left:auto" onclick="confirmApi('Remove {{ d.label|e }} from the database? On the next launch it counts as a new device.','/api/device/{{ d.device_id }}/delete',{},'Device removed ✓')">Remove</button>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card"><div class="empty">No device has connected yet. See <a class="link" href="{{ url_for('server_page') }}">Server</a> for how to set up an iPhone.</div></div>
+{% endif %}
+
+<div class="explain mt">
+  <b>Sync status:</b> <span class="badge ok">up to date</span> has the latest server save ·
+  <span class="badge warn">older than server</span> another device or a change here is newer; the game asks which save to continue with ·
+  <span class="badge none">no server save</span> nothing uploaded yet.<br>
+  <b>Game tag</b> is fixed (the game stores its local save under it). <b>Game Center</b>: devices with the same Game Center login join the same account automatically.
+</div>
+{% endblock %}

@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Events · SBMI{% endblock %}
+{% block content %}
+<style>
+  .ev-hero{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+  .ev-hero .big{font-size:56px;line-height:1}
+  .ev-hero h2{margin:0 0 4px}
+  .ev-grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+  .ev-card{position:relative;overflow:hidden;overflow:clip;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:12px;background:#0003;border:2px solid rgba(0,0,0,.25)}
+  .ev-card.running{border-color:var(--label);background:#ffe23b1f}
+  .ev-card .top{display:flex;gap:10px;align-items:center}
+  .ev-card .icon{font-size:30px}
+  .ev-card .name{font-weight:900}
+  .ev-card p{margin:0;font-size:12px;line-height:1.45;flex:1}
+  .ev-card .actions{margin-top:auto}
+  .ev-section{margin-top:26px}
+  .ev-section h2{margin-bottom:2px}
+  .gifts td{padding:3px 6px}
+  .ev-card.buggy .top{padding-right:46px}
+  .ev-buggy{position:absolute;top:14px;right:-34px;transform:rotate(45deg);background:#e5322d;color:#fff;font-weight:900;font-size:11px;letter-spacing:1px;padding:3px 40px;box-shadow:0 2px 4px #0006;pointer-events:none}
+</style>
+
+<h1>Events</h1>
+<p class="sub">Exactly <b>one</b> event runs at a time. Starting an event stops the one that was running. Changes take effect on the next app launch.</p>
+
+<div class="card">
+  {% if current %}
+  <div class="ev-hero">
+    <div class="big">{{ current.icon }}</div>
+    <div style="flex:1;min-width:240px">
+      <div class="stat-label">Running now</div>
+      <h2>{{ current.label }}</h2>
+      <div class="muted">{{ 'Collection event' if current.kind == 'community' else 'Quest event' }} · until {{ current.end }} ({{ current.days_left|int }} days left)</div>
+      <p class="hint" style="font-size:12px">{{ current.text }}</p>
+    </div>
+    <div class="actions">
+      <input type="date" id="cur_end" value="{{ current.end }}" min="{{ today }}" style="width:auto">
+      <button class="btn small" onclick="api('/api/events/start',{kind:'{{ current.kind }}',did:{{ current.did }},end:document.getElementById('cur_end').value},null,false,'End date changed ✓')">Change end</button>
+      <button class="btn small red" data-label="{{ current.label }}" onclick="confirmApi('Stop ' + this.dataset.label + '? Open event quests are closed on the next launch.','/api/events/stop',{},'Event stopped')">Stop</button>
+    </div>
+  </div>
+
+  {% if current.community %}{% set c = current.community %}
+  <div class="grid cols-2" style="margin-top:16px">
+    <div>
+      <b>Community total: <span class="coins">{{ c.total }}</span></b>
+      <div class="actions" style="margin:8px 0">
+        <label style="margin:0">Bonus</label><input type="number" id="cbon" value="{{ c.cfg.bonus or 0 }}" style="width:100px">
+        <label style="margin:0">Factor</label><input type="number" step="0.5" id="cmul" value="{{ c.cfg.multiplier or 1 }}" style="width:80px">
+        <button class="btn small" onclick="api('/api/community/{{ c.did }}/tuning',{bonus:+document.getElementById('cbon').value,multiplier:+document.getElementById('cmul').value},null,false,'Tuning saved ✓')">Save</button>
+      </div>
+      <p class="hint">Total = bonus + factor × sum of all players' points. The bonus helps a small server reach the community gifts.</p>
+      {% if c.progress %}<b>Players</b>
+      <table class="gifts">{% for p in c.progress %}<tr><td>{{ p.label }}</td><td>{{ p.max_value }} {{ c.currency_label }}</td><td class="muted">{{ p.acquired }} gifts claimed</td></tr>{% endfor %}</table>{% endif %}
+      <button class="btn small blue" style="margin-top:8px" onclick="confirmApi('Reset progress and claimed gifts of ALL players for this event?','/api/community/{{ c.did }}/reset',{},'Progress reset ✓')">Reset progress</button>
+    </div>
+    <div>
+      <b>Personal gifts</b>
+      <table class="gifts">{% for g in c.gifts.individual %}<tr><td>{{ g.need }}</td><td>{{ g.name }}</td></tr>{% endfor %}</table>
+      <b style="display:block;margin-top:8px">Community gifts</b>
+      <table class="gifts">{% for g in c.gifts.community %}<tr><td>{{ g.need }}</td><td>{{ g.name }}</td><td>{% if c.total >= g.need %}<span class="badge ok">unlocked</span>{% endif %}</td></tr>{% endfor %}</table>
+    </div>
+  </div>
+  {% endif %}
+  {% else %}
+  <div class="ev-hero">
+    <div class="big">💤</div>
+    <div><div class="stat-label">Running now</div><h2>No event</h2>
+      <div class="muted">Pick one below and press Start.</div></div>
+  </div>
+  {% endif %}
+</div>
+
+{% for g in groups %}
+<div class="ev-section">
+  <h2>{{ g.title }}</h2>
+  <p class="sub" style="margin-bottom:10px">{{ g.desc }}</p>
+  <div class="ev-grid">
+    {% for e in g.cards %}
+    <div class="ev-card {{ 'running' if e.running }} {{ 'buggy' if e.buggy }}">
+      {% if e.buggy %}<div class="ev-buggy">BUGGY!</div>{% endif %}
+      <div class="top"><span class="icon">{{ e.icon }}</span>
+        <div><div class="name">{{ e.label }}</div><div class="muted">original {{ e.orig }}</div></div></div>
+      <p>{{ e.text }}</p>
+      <div class="actions">
+        {% if e.running %}<span class="badge ok">running</span>
+        {% else %}
+        <input type="date" id="end_{{ e.kind }}_{{ e.did }}" min="{{ today }}" title="End date (empty = 60 days)" style="width:auto">
+        <button class="btn small" data-label="{{ e.label }}" onclick="startEvent('{{ e.kind }}',{{ e.did }},this.dataset.label)">Start</button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+
+<div class="explain" style="margin-top:26px">
+  <b>How it works:</b> the server hands the game an adjusted event table at launch and relaxes the start condition of the first event quest.<br>
+  <b>Switching events:</b> the previous event ends on the next launch and its open quests are closed. If you later start that event again, the server repairs saves that marked it as closed. The game then asks <i>“server or device?”</i>: pick <b>server</b>.<br>
+  <b>Always on (base game):</b> {% for p in permanent %}{{ p.label }}{{ ', ' if not loop.last }}{% endfor %}. These run until 2099 in the original game and are not affected.
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const RUNNING = {{ (current.label if current else '')|tojson }};
+function startEvent(kind, did, label) {
+  const end = document.getElementById('end_' + kind + '_' + did).value;
+  const msg = RUNNING ? `Start "${label}"? This stops "${RUNNING}".` : `Start "${label}"?`;
+  ask(msg, 'Start').then(ok => ok && api('/api/events/start', {kind, did, end}, null, false, `"${label}" started ✓ (active from the next app launch)`));
+}
+</script>
+{% endblock %}
