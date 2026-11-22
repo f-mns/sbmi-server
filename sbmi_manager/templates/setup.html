@@ -207,9 +207,12 @@ function refresh() {
   return fetch('/api/setup/status?since=' + testSince).then(r => r.json()).then(j => {
     S = j;
     setCheck('c_server', j.running, 'Yes, the server is ready.', 'The server is not running yet.', 'b_server');
-    {% if frozen %}
+    {% if frozen and windows %}
     setCheck('c_fw', j.firewall, 'Yes, devices in your home network may connect.', 'Windows may block your phone. Press “Allow” and confirm the Windows prompt with “Yes”.', 'b_fw');
     setCheck('c_auto', j.autostart, 'Yes, the server starts when you switch on the PC.', 'Off: you would have to start “SBMI Server” yourself after every restart.', 'b_auto');
+    {% elif not windows %}
+    setCheck('c_fw', true, 'Linux: open TCP port 8080 for your home network in your firewall (if you use one).', '', 'b_fw');
+    setCheck('c_auto', true, 'Linux: use the systemd unit from the README to start it at boot.', '', 'b_auto');
     {% else %}
     setCheck('c_fw', true, 'Developer mode: managed by you.', '', 'b_fw');
     setCheck('c_auto', true, 'Developer mode: not used.', '', 'b_auto');

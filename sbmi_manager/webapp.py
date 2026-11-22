@@ -437,7 +437,7 @@ def api_rewards_gift_cancel(gift_id: int):
 @app.route("/setup")
 def setup_page():
     return render_template("setup.html", ips=system.ip_candidates(), pc_ip=_lan_ip(),
-                           port=serverctl.PORT, frozen=paths.FROZEN, first=not setup_done(),
+                           port=serverctl.PORT, frozen=paths.FROZEN, windows=paths.WINDOWS, first=not setup_done(),
                            data_dir=paths.DATA_DIR)
 
 

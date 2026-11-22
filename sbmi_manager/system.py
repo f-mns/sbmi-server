@@ -1,4 +1,7 @@
-"""Windows integration: autostart, firewall rule, network addresses, install locations.
+"""OS integration: autostart, firewall rule, network addresses, install locations.
+
+Autostart and the firewall rule exist on Windows only; on Linux they are left to the user
+(systemd unit, ufw/firewalld), see README.
 
 Everything is per user (HKCU, %LOCALAPPDATA%), so no admin rights are needed except for the
 firewall rule, which asks once via the normal Windows UAC prompt.
@@ -41,6 +44,8 @@ def app_exe() -> str:
 
 # ---------------------------------------------------------------- autostart
 def autostart_enabled() -> bool:
+    if not paths.WINDOWS:
+        return False
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
@@ -51,6 +56,8 @@ def autostart_enabled() -> bool:
 
 
 def set_autostart(on: bool, exe: str = "") -> None:
+    if not paths.WINDOWS:
+        return
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:
         if on:
@@ -64,6 +71,8 @@ def set_autostart(on: bool, exe: str = "") -> None:
 
 # ---------------------------------------------------------------- firewall
 def firewall_rule_exists() -> bool:
+    if not paths.WINDOWS:
+        return True
     try:
         out = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", "name=%s" % FW_RULE],
                              capture_output=True, text=True, timeout=15, creationflags=_NOWIN)
@@ -82,6 +91,8 @@ def firewall_command(exe: str = "") -> str:
 def request_firewall_rule(exe: str = "") -> bool:
     """Shows the Windows admin prompt (UAC) once and adds an inbound rule that only allows
     devices from the local network. Returns False if the user declined."""
+    if not paths.WINDOWS:
+        return False
     params = '/c ' + firewall_command(exe)
     r = ctypes.windll.shell32.ShellExecuteW(None, "runas", "cmd.exe", params, None, 0)
     return int(r) > 32
@@ -100,7 +111,19 @@ def default_ip() -> str:
 
 
 def _adapter_names() -> Dict[str, str]:
-    """IPv4 -> adapter name (best effort, via PowerShell)."""
+    """IPv4 -> adapter name (best effort: PowerShell on Windows, `ip` on Linux)."""
+    if not paths.WINDOWS:
+        try:
+            out = subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True, text=True,
+                                 timeout=10).stdout
+            res = {}
+            for line in out.splitlines():          # "2: eth0    inet 192.168.1.5/24 ..."
+                f = line.split()
+                if len(f) > 3 and f[2] == "inet":
+                    res[f[3].split("/")[0]] = f[1]
+            return res
+        except Exception:
+            return {}
     try:
         out = subprocess.run(
             ["powershell", "-NoProfile", "-Command",
@@ -129,7 +152,8 @@ def ip_candidates() -> List[Dict[str, str]]:
         seen.add(ip)
         name = names.get(ip, "")
         virtual = any(w in name.lower() for w in ("vethernet", "virtual", "vmware", "hyper-v", "wsl", "vpn",
-                                                   "tailscale", "zerotier", "loopback"))
+                                                   "tailscale", "zerotier", "loopback", "docker",
+                                                   "br-", "veth", "virbr", "tun"))
         out.append({"ip": ip, "name": name or "Network", "recommended": ip == best and not virtual,
                     "virtual": virtual})
     return out

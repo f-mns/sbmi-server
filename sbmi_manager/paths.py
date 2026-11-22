@@ -1,7 +1,8 @@
 """Where things live — the same code runs from the repo (dev) and as the installed app.
 
   APP_DIR   read-only program files: repo root (dev) or the PyInstaller bundle dir (frozen)
-  DATA_DIR  writable user data: repo/server (dev) or %LOCALAPPDATA%\\SBMI Server (installed)
+  DATA_DIR  writable user data: repo/server (dev), %LOCALAPPDATA%\\SBMI Server (Windows app)
+            or ~/.local/share/sbmi-server (Linux build)
             override with the environment variable SBMI_DATA_DIR
   game data original game tables the server patches/serves: imported by the user into
             DATA_DIR/gamedata(_android) (see gameimport.py); in dev also server/cdn + extracted IPA
@@ -13,6 +14,7 @@ import sys
 from typing import Optional
 
 FROZEN = bool(getattr(sys, "frozen", False))
+WINDOWS = os.name == "nt"
 APP_NAME = "SBMI Server"
 
 if FROZEN:
@@ -22,9 +24,12 @@ else:
 
 
 def _default_data_dir() -> str:
-    if FROZEN:
+    if FROZEN and WINDOWS:
         base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
         return os.path.join(base, APP_NAME)
+    if FROZEN:                                   # Linux: $XDG_DATA_HOME/sbmi-server
+        base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        return os.path.join(base, "sbmi-server")
     return os.path.join(APP_DIR, "server")
 
 

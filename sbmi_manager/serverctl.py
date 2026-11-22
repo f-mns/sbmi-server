@@ -72,6 +72,15 @@ def _port_open(host: str = "127.0.0.1", port: int = PORT) -> bool:
 
 def _listener_pids(port: int = PORT) -> list:
     """PIDs of processes listening on the proxy port (only mitmdump / our own exe)."""
+    if not paths.WINDOWS:
+        try:
+            out = subprocess.run(["ss", "-ltnpH", "sport = :%d" % port], capture_output=True, text=True,
+                                 timeout=10).stdout
+        except Exception:
+            return []
+        me = os.path.basename(sys.executable).lower()
+        return [pid for name, pid in re.findall(r'\("([^"]+)",pid=(\d+)', out)
+                if "mitmdump" in name.lower() or name.lower() in (me, me[:15])]
     try:
         out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True,
                              timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
@@ -154,8 +163,15 @@ def stop() -> Dict[str, Any]:
         n += 1
     _PROC = None
     for pid in _listener_pids():
-        subprocess.run(["taskkill", "/PID", pid, "/F", "/T"], capture_output=True, timeout=10,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if paths.WINDOWS:
+            subprocess.run(["taskkill", "/PID", pid, "/F", "/T"], capture_output=True, timeout=10,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        else:
+            import signal
+            try:
+                os.kill(int(pid), signal.SIGTERM)
+            except OSError:
+                pass
         n += 1
     time.sleep(0.5)
     return {"ok": not _port_open(), "message": "Server stopped" if n else "Server was not running"}

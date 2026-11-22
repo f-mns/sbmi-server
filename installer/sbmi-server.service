@@ -1,0 +1,26 @@
+# systemd unit for the Linux build of SBMI Server.
+#
+#   1. unpack:   sudo tar -xzf sbmi-server-linux-x86_64.tar.gz -C /opt
+#   2. user:     sudo useradd --system --home /var/lib/sbmi-server --create-home sbmi
+#   3. install:  sudo cp /opt/sbmi-server/sbmi-server.service /etc/systemd/system/
+#   4. start:    sudo systemctl enable --now sbmi-server
+#   5. logs:     journalctl -u sbmi-server -f
+#
+# The web interface listens on 127.0.0.1:8090 only. To reach it from another PC either use an
+# SSH tunnel (ssh -L 8090:127.0.0.1:8090 <server>) or add "--web-host 0.0.0.0" below
+# (it has no login, so only do that in a network you trust).
+
+[Unit]
+Description=SBMI Server (self-hosted SpongeBob Moves In server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=sbmi
+ExecStart=/opt/sbmi-server/sbmi-server --data-dir /var/lib/sbmi-server
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
