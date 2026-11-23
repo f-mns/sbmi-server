@@ -16,7 +16,7 @@ import zipfile
 
 APP = "SBMI Server"
 EXE = "SBMI Server.exe"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 NOWIN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SBMIServer"

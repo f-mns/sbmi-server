@@ -60,8 +60,9 @@ def _write(target: str, rel: str, data: bytes, staged: Dict[str, Dict[str, bytes
     staged.setdefault(target, {})[rel] = data
 
 
-def import_path(src: str) -> Dict[str, Any]:
-    """Copy the tables out of an .ipa / .obb / .apk / .zip or an extracted folder."""
+def import_path(src: str, _depth: int = 0) -> Dict[str, Any]:
+    """Copy the tables out of an .ipa / .obb / .apk / .zip or an extracted folder.
+    A .zip that only wraps an .obb / .ipa (e.g. OBB.zip from the Internet Archive) works too."""
     src = (src or "").strip().strip('"')
     if not src or not os.path.exists(src):
         return {"ok": False, "message": "File or folder not found"}
@@ -78,10 +79,15 @@ def import_path(src: str) -> Dict[str, Any]:
         if not zipfile.is_zipfile(src):
             return {"ok": False, "message": "This is not an .ipa, .obb or .zip file"}
         with zipfile.ZipFile(src) as z:
+            inner = []
             for info in z.infolist():
                 hit = _match(info.filename)
                 if hit and info.file_size < 50 * 1024 * 1024:
                     _write(hit[0], hit[1], z.read(info), staged)
+                elif _depth == 0 and info.filename.lower().endswith((".obb", ".ipa")):
+                    inner.append(info)
+            if not staged and inner:
+                return _import_inner(z, inner)
     found = [t for t, files in staged.items() if _KEY in files]
     if not found:
         return {"ok": False, "message": "No game tables found in it. Choose the SpongeBob Moves In .ipa (iPhone) "
@@ -99,6 +105,29 @@ def import_path(src: str) -> Dict[str, Any]:
         os.replace(tmp, dest)
     names = " and ".join({"ios": "iPhone/iPad", "android": "Android"}[t] for t in found)
     return {"ok": True, "message": "Game data for %s imported ✓" % names, "imported": found}
+
+
+def _import_inner(z: zipfile.ZipFile, infos) -> Dict[str, Any]:
+    """Unpack the wrapped .obb / .ipa files to a temp file each and import them."""
+    results = []
+    for info in infos:
+        fd, tmp = tempfile.mkstemp(suffix=".zip", dir=paths.DATA_DIR)
+        os.close(fd)
+        try:
+            with z.open(info) as src, open(tmp, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1024 * 1024)
+            results.append(import_path(tmp, _depth=1))
+        finally:
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+    ok = [r for r in results if r.get("ok")]
+    if not ok:
+        return results[0] if results else {"ok": False, "message": "No game tables found in it"}
+    imported = sorted({t for r in ok for t in r.get("imported", [])})
+    names = " and ".join({"ios": "iPhone/iPad", "android": "Android"}[t] for t in imported)
+    return {"ok": True, "message": "Game data for %s imported ✓" % names, "imported": imported}
 
 
 def import_upload(fileobj) -> Dict[str, Any]:

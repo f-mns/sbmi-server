@@ -391,7 +391,9 @@ def api_community_reset(did: int):
 @app.route("/rewards")
 def rewards_page():
     accounts = storage.list_accounts()
-    return render_template("rewards.html", bonus=rewards.get_config(), streaks=rewards.overview(),
+    known = {a["account_id"] for a in accounts}      # skip streaks of merged / removed accounts
+    return render_template("rewards.html", bonus=rewards.get_config(),
+                           streaks=[s for s in rewards.overview() if s.get("account_id") in known],
                            resources=rewards.RESOURCES, gift_resources=rewards.GIFT_RESOURCES,
                            packages=rewards.PACKAGES, gifts=rewards.list_gifts(), accounts=accounts,
                            label=storage.account_label)
@@ -491,8 +493,6 @@ def api_setup_server():
 
 def _after_game_import(r: Dict[str, Any]) -> Dict[str, Any]:
     if r.get("ok"):
-        events.ORIG_CSV = (paths.game_root_file("MicroEvents.orig.csv")
-                           or paths.game_file("Spreadsheets", "export", "MicroEvents.csv") or "")
         if serverctl.is_running():          # the game server reads the tables at start
             serverctl.stop()
             serverctl.start()

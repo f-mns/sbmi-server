@@ -23,9 +23,6 @@ from typing import Any, Dict, List, Optional
 
 from . import paths, storage
 
-# original game file (not in git): flat copy in the game data dir, else the extracted IPA
-ORIG_CSV = (paths.game_root_file("MicroEvents.orig.csv")
-            or paths.game_file("Spreadsheets", "export", "MicroEvents.csv") or "")
 CDN_NAME = "Spreadsheets/export/MicroEvents.csv"
 SETTING = "micro_events"
 
@@ -56,8 +53,18 @@ def _parse_us(s: str) -> Optional[date]:
         return None
 
 
+def orig_csv() -> str:
+    """Original MicroEvents.csv; looked up on every call, so a game data import takes effect
+    without a restart. "" while no game data is imported."""
+    return (paths.game_root_file("MicroEvents.orig.csv")
+            or paths.game_file("Spreadsheets", "export", "MicroEvents.csv") or "")
+
+
 def _read_rows() -> List[List[str]]:
-    with open(ORIG_CSV, encoding="utf-8", newline="") as f:
+    p = orig_csv()
+    if not p:
+        return []
+    with open(p, encoding="utf-8", newline="") as f:
         return list(csv.reader(f))
 
 
@@ -429,7 +436,7 @@ def cdn_entries() -> List[Dict[str, Any]]:
     """Files offered via the CDN manifest. Always the full set (original content when
     nothing is overridden), so switching off also replaces copies cached on devices."""
     out = []
-    if os.path.exists(ORIG_CSV):
+    if orig_csv():
         data = build_csv()
         out.append({"name": CDN_NAME, "md5": hashlib.md5(data).hexdigest(), "data": data})
     forced = {int(k) for k, v in get_overrides().items() if v.get("mode") == "on"}

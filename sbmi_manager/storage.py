@@ -778,10 +778,30 @@ def builds_compatible(a: Optional[str], b: Optional[str]) -> bool:
     return not a or not b or a == b
 
 
+DEFAULT_WELCOME = os.path.join(_paths.APP_DIR, "sbmi_manager", "static", "img", "welcome-default.png")
+
+
+def seed_default_welcome() -> None:
+    """Fresh installs start with the bundled "It works!" image as active welcome image.
+    Done once (setting welcome_default_seeded), so deleting it in the web interface sticks."""
+    if get_setting("welcome_default_seeded", "") or not os.path.exists(DEFAULT_WELCOME):
+        return
+    if not _conn().execute("SELECT 1 FROM welcome_images LIMIT 1").fetchone():
+        import shutil
+        os.makedirs(IMAGE_DIR, exist_ok=True)
+        shutil.copy2(DEFAULT_WELCOME, os.path.join(IMAGE_DIR, "welcome-default.png"))
+        add_welcome_image("It works!", "welcome-default.png", active=True)
+    set_setting("welcome_default_seeded", "1")
+
+
 def init() -> Dict[str, int]:
     _conn()
     try:
         _ensure_columns()
+    except Exception:
+        pass
+    try:
+        seed_default_welcome()
     except Exception:
         pass
     try:

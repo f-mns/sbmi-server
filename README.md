@@ -57,7 +57,7 @@
 | 💗 | **Community events** | The collection events (hearts, medals, Christmas points) with personal and shared community goals: everyone on your server contributes to the community score. |
 | 📅 | **Daily bonus** | The 7-day login calendar works again. Rewards for every day can be set in the web interface. |
 | 🎁 | **Gifts** | Send coins or jelly to an account. They arrive on the next launch and are added to the balance, no "server or device?" prompt. |
-| 🖼️ | **Welcome image** | Show your own picture to devices when the game starts (uses the game's own banner slot). |
+| 🖼️ | **Welcome image** | A picture shown to devices when the game starts (uses the game's own banner slot). Comes with an "It works!" image; upload your own any time. |
 | ⚙️ | **Game settings per device** | Override values from the game's `global_settings.json` for single devices (e.g. timers, feature switches). |
 | 🧹 | **Dead services handled** | Ads, analytics and crash reporting services the game expects at start are answered locally, so the game does not hang or crash on launch. |
 | 🐞 | **Error reports** | Crash and exception reports the game sends are collected per device and shown in the web interface. |
@@ -182,7 +182,7 @@ the game's settings file. In the setup assistant (step *This PC*) either enter t
 | Platform | File | Copied to |
 |---|---|---|
 | iPhone / iPad | the game's `.ipa` (or the extracted `Payload/….app` folder) | `<data>/gamedata/` |
-| Android | `Android/obb/<package>/main.<version>.obb` from your device | `<data>/gamedata_android/` |
+| Android | `Android/obb/<package>/main.<version>.obb` from your device, or a `.zip` that contains it | `<data>/gamedata_android/` |
 
 Only these files are extracted (a few hundred KB):
 `Spreadsheets/export/{Costumes,EventItems,Events,ItemIdentities,Resources,Sound,Tasks,MicroEvents,IAPIdentities}.csv`,
