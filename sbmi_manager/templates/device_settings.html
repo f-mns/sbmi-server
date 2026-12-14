@@ -12,8 +12,18 @@
   {% if vals.overrides %}<span class="badge warn">{{ vals.overrides|length }} changed</span>{% else %}<span class="badge ok">defaults</span>{% endif %}
 </div>
 
-{% if not has_file %}
-<div class="card"><div class="empty">The original settings file of this game version is missing from the server.</div></div>
+{% if file_status != 'ok' %}
+<div class="card"><div class="empty">
+  {% if file_status == 'invalid' %}
+  The <span class="mono">global_settings.json</span> of this game version ({{ 'Android' if platform == 'android' else 'iPhone/iPad' }})
+  could not be read. Import the game data again in the
+  {% else %}
+  The original settings file of this game version ({{ 'Android' if platform == 'android' else 'iPhone/iPad' }})
+  is missing from the server. Import the
+  {{ 'main.….obb file' if platform == 'android' else '.ipa file' }} of the game in the
+  {% endif %}
+  <a class="link" href="{{ url_for('setup_page') }}">setup assistant</a>, then reload this page.
+</div></div>
 {% else %}
 {% set groups = [
   ("Gameplay", ["offline_mode_visit_friends", "disable_visit_friends", "save_interval", "enable_auto_quests",

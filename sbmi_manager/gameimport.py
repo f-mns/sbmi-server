@@ -26,8 +26,12 @@ ANDROID_FILES = (["Spreadsheets/export/%s.csv" % n for n in _SHEETS]
 # a file that must be there for the copy to count as "found"
 _KEY = "Spreadsheets/export/Events.csv"
 
-_IOS_RE = re.compile(r"^(?:.*/)?[^/]+\.app/Data/Raw/(.+)$")
-_ANDROID_RE = re.compile(r"^(?:.*/)?assets/(.+)$")
+# lower-case name -> canonical name: archives made on other systems can differ in letter case
+_IOS_LOWER = {f.lower(): f for f in IOS_FILES}
+_ANDROID_LOWER = {f.lower(): f for f in ANDROID_FILES}
+
+_IOS_RE = re.compile(r"^(?:.*/)?[^/]+\.app/Data/Raw/(.+)$", re.I)
+_ANDROID_RE = re.compile(r"^(?:.*/)?assets/(.+)$", re.I)
 
 
 def status() -> Dict[str, Any]:
@@ -48,11 +52,11 @@ def _match(name: str) -> Optional[Tuple[str, str]]:
     """('ios'|'android', rel) for an archive/folder entry we want, else None."""
     name = name.replace("\\", "/")
     m = _IOS_RE.match(name)
-    if m and m.group(1) in IOS_FILES:
-        return "ios", m.group(1)
+    if m and m.group(1).lower() in _IOS_LOWER:
+        return "ios", _IOS_LOWER[m.group(1).lower()]
     m = _ANDROID_RE.match(name)
-    if m and m.group(1) in ANDROID_FILES:
-        return "android", m.group(1)
+    if m and m.group(1).lower() in _ANDROID_LOWER:
+        return "android", _ANDROID_LOWER[m.group(1).lower()]
     return None
 
 

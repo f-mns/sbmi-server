@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 from typing import Any, Dict, Optional, Tuple
 
 from . import paths
@@ -65,15 +66,32 @@ SERVER_DEFAULTS = {
     "ios": {},
 }
 
-_BASE: Dict[str, Optional[dict]] = {}
+# platform -> (path, mtime, parsed): re-read when the file appears or changes (e.g. after an import)
+_BASE: Dict[str, Tuple[Optional[str], float, Optional[dict]]] = {}
+
+_COMMENT_RE = re.compile(r'("(?:\\.|[^"\\])*")|//[^\n]*|/\*.*?\*/', re.S)
+_TRAILING_COMMA_RE = re.compile(r'("(?:\\.|[^"\\])*")|,(\s*[}\]])')
 
 
 def platform_of(app_build: Optional[str]) -> str:
-    return "android" if (app_build or "").startswith("android") else "ios"
+    b = (app_build or "").strip().lower()
+    return "android" if b.startswith(("android", "googleplay", "google", "amazon")) else "ios"
 
 
 def section_of(platform: str) -> str:
     return "googleplay" if platform == "android" else "ios"
+
+
+def _parse(raw: bytes) -> Optional[dict]:
+    """The game's JSON reader is lenient: accept a BOM, // and /* */ comments and trailing commas."""
+    text = raw.decode("utf-8-sig", errors="replace")
+    try:
+        d = json.loads(text)
+    except ValueError:
+        text = _COMMENT_RE.sub(lambda m: m.group(1) or "", text)
+        text = _TRAILING_COMMA_RE.sub(lambda m: m.group(1) or m.group(2), text)
+        d = json.loads(text)
+    return d if isinstance(d, dict) else None
 
 
 def _base_path(platform: str) -> Optional[str]:
@@ -82,15 +100,31 @@ def _base_path(platform: str) -> Optional[str]:
     return paths.game_file("global_settings.json")
 
 
+def base_status(platform: str) -> str:
+    """"ok", "missing" (not imported) or "invalid" (there, but not readable)."""
+    if base(platform) is not None:
+        return "ok"
+    return "invalid" if _base_path(platform) else "missing"
+
+
 def base(platform: str) -> Optional[dict]:
-    """Original global_settings.json of the build (parsed, cached)."""
-    if platform not in _BASE:
-        p = _base_path(platform)
-        try:
-            _BASE[platform] = json.load(open(p, "rb")) if p else None
-        except Exception:
-            _BASE[platform] = None
-    return json.loads(json.dumps(_BASE[platform])) if _BASE[platform] else None
+    """Original global_settings.json of the build (parsed, cached until the file changes)."""
+    p = _base_path(platform)
+    try:
+        mtime = os.path.getmtime(p) if p else 0.0
+    except OSError:
+        p, mtime = None, 0.0
+    cached = _BASE.get(platform)
+    if not cached or cached[0] != p or cached[1] != mtime:
+        data = None
+        if p:
+            try:
+                with open(p, "rb") as fh:
+                    data = _parse(fh.read())
+            except Exception:
+                data = None
+        cached = _BASE[platform] = (p, mtime, data)
+    return json.loads(json.dumps(cached[2])) if cached[2] else None
 
 
 def overrides(dev: Optional[dict]) -> Dict[str, Any]:

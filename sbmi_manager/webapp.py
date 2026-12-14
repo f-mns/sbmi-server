@@ -213,7 +213,7 @@ def device_settings_page(device_id: str):
     plat = gamesettings.platform_of(dev.get("app_build"))
     return render_template("device_settings.html", dev=_device_view(dev), platform=plat,
                            known=gamesettings.KNOWN, vals=gamesettings.values(plat, dev),
-                           has_file=gamesettings.base(plat) is not None)
+                           file_status=gamesettings.base_status(plat))
 
 
 @app.post("/api/device/<device_id>/settings")
